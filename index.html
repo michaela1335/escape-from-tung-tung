@@ -1,0 +1,2189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>+1 Tung Tung Escape - Newlands Intermediate</title>
+  <!-- Tailwind CSS for crisp HUD and overlays -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Three.js r128 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- Google Font: Inter & Fredoka for playful arcade legibility -->
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #0f172a;
+      font-family: 'Inter', sans-serif;
+    }
+    #game-canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      cursor: crosshair;
+    }
+    .font-display {
+      font-family: 'Fredoka', sans-serif;
+    }
+    /* Jumpscare animations */
+    @keyframes tungShake {
+      0% { transform: translate(0, 0) scale(1.05) rotate(0deg); filter: contrast(1.3) brightness(0.95); }
+      12% { transform: translate(-24px, 18px) scale(1.25) rotate(-8deg); filter: contrast(1.8) brightness(1.35); }
+      25% { transform: translate(26px, -20px) scale(1.35) rotate(9deg); filter: contrast(1.4) brightness(0.75); }
+      38% { transform: translate(-28px, -14px) scale(1.3) rotate(-7deg); filter: contrast(1.9) brightness(1.4); }
+      52% { transform: translate(22px, 24px) scale(1.42) rotate(8deg); filter: contrast(1.5) brightness(0.8); }
+      68% { transform: translate(-18px, 16px) scale(1.32) rotate(-6deg); filter: contrast(1.85) brightness(1.3); }
+      84% { transform: translate(16px, -18px) scale(1.22) rotate(5deg); filter: contrast(1.4) brightness(0.85); }
+      100% { transform: translate(0, 0) scale(1.1) rotate(0deg); filter: contrast(1.3) brightness(1); }
+    }
+    @keyframes strobeFlash {
+      0%, 100% { background-color: rgba(5, 5, 10, 0.97); }
+      20% { background-color: rgba(69, 10, 10, 0.96); }
+      40% { background-color: rgba(0, 0, 0, 0.99); }
+      60% { background-color: rgba(45, 12, 5, 0.96); }
+      80% { background-color: rgba(10, 10, 15, 0.98); }
+    }
+    .jumpscare-bg-strobe {
+      animation: strobeFlash 0.16s infinite;
+    }
+    .jumpscare-active {
+      animation: tungShake 0.11s infinite;
+    }
+    @keyframes floatUp {
+      0% { opacity: 1; transform: translateY(0px) scale(1); }
+      100% { opacity: 0; transform: translateY(-48px) scale(1.25); }
+    }
+    .floating-popup {
+      animation: floatUp 0.85s ease-out forwards;
+      pointer-events: none;
+    }
+    /* Custom scrollbar for treadmill shop */
+    ::-webkit-scrollbar {
+      width: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.4);
+      border-radius: 8px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(251, 191, 36, 0.6);
+      border-radius: 8px;
+    }
+  </style>
+</head>
+<body class="relative w-full h-full overflow-hidden text-white">
+
+  <!-- Main 3D Viewport -->
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Floating +1 Speed / Coin Popups Container -->
+  <div id="popup-layer" class="fixed inset-0 pointer-events-none z-20 flex items-center justify-center"></div>
+
+  <!-- Top HUD Bar -->
+  <header id="hud-top" class="fixed top-0 left-0 right-0 z-10 p-3 sm:p-4 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+    <!-- Left Stats: Speed & Coins -->
+    <div class="flex items-center gap-2 sm:gap-3 pointer-events-auto">
+      <!-- Speed Card -->
+      <div class="bg-slate-900/85 backdrop-blur-md border border-emerald-400/40 rounded-2xl px-3.5 py-2 shadow-lg flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-emerald-500/20 border border-emerald-400/50 flex items-center justify-center text-emerald-300 font-bold text-lg">
+          ⚡
+        </div>
+        <div>
+          <div class="text-[10px] uppercase tracking-wider text-emerald-300/80 font-bold">Speed Stat</div>
+          <div id="hud-speed" class="text-base sm:text-xl font-extrabold text-white leading-tight">10.0</div>
+        </div>
+      </div>
+
+      <!-- Coins Card -->
+      <div class="bg-slate-900/85 backdrop-blur-md border border-amber-400/40 rounded-2xl px-3.5 py-2 shadow-lg flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-amber-500/20 border border-amber-400/50 flex items-center justify-center text-amber-300 font-bold text-lg">
+          🪙
+        </div>
+        <div>
+          <div class="text-[10px] uppercase tracking-wider text-amber-300/80 font-bold">Banked Coins</div>
+          <div id="hud-coins" class="text-base sm:text-xl font-extrabold text-amber-300 leading-tight">0</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Center Zone / Level Status -->
+    <div class="bg-slate-900/85 backdrop-blur-md border border-sky-400/40 rounded-2xl px-4 py-2 shadow-lg text-center pointer-events-auto">
+      <div id="hud-zone-label" class="text-[10px] uppercase tracking-widest text-sky-300 font-bold">NEWLANDS INTERMEDIATE GYM</div>
+      <div id="hud-level-status" class="text-sm sm:text-base font-extrabold text-white">Hold W on Treadmills (+1/s) or Step on Hexagon</div>
+    </div>
+
+    <!-- Right Controls: Shop & Sound -->
+    <div class="flex items-center gap-2 pointer-events-auto">
+      <button id="btn-open-shop" class="bg-amber-500 hover:bg-amber-400 active:scale-95 text-slate-950 font-extrabold text-xs sm:text-sm px-3.5 py-2.5 rounded-2xl shadow-lg transition flex items-center gap-1.5 cursor-pointer">
+        <span>🏃</span>
+        <span>Treadmills</span>
+      </button>
+      <button id="btn-toggle-sound" class="bg-slate-900/85 hover:bg-slate-800 border border-slate-700 text-white font-bold text-xs sm:text-sm p-2.5 rounded-2xl shadow-lg transition cursor-pointer" title="Toggle Audio">
+        🔊
+      </button>
+    </div>
+  </header>
+
+  <!-- Pointer Lock Reminder Pill -->
+  <div id="pointer-lock-banner" class="hidden fixed top-20 left-1/2 -translate-x-1/2 z-20 bg-sky-500/95 text-slate-950 font-extrabold text-xs sm:text-sm px-4 py-2 rounded-full shadow-xl cursor-pointer animate-bounce">
+    🖱️ Click anywhere on screen to Lock Mouse & Look Around
+  </div>
+
+  <!-- Chase Danger Bar (Visible during the 17-Level Escape Run) -->
+  <div id="chase-hud" class="hidden fixed top-20 left-1/2 -translate-x-1/2 z-10 w-[94%] max-w-2xl bg-slate-950/90 backdrop-blur-md border border-rose-500/50 rounded-2xl p-3 shadow-2xl pointer-events-none">
+    <div class="flex flex-wrap items-center justify-between gap-2 text-xs font-bold mb-1.5">
+      <span class="text-rose-400 flex items-center gap-1.5">
+        <span>🥁</span>
+        <span id="chase-tung-speed">Tung Tung Speed: 45</span>
+      </span>
+      <span id="chase-distance-text" class="text-white">Gap: 25.0m</span>
+      <span id="chase-pot-text" class="text-amber-300">Safe Zone Pot: +25 🪙</span>
+    </div>
+    <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden border border-slate-700">
+      <div id="chase-danger-fill" class="h-full bg-gradient-to-r from-emerald-400 via-amber-400 to-rose-600 transition-all duration-100" style="width: 25%;"></div>
+    </div>
+    <div class="flex justify-between text-[11px] text-slate-400 mt-1 font-semibold">
+      <span id="chase-level-badge">Level 1 / 17</span>
+      <span id="chase-gate-dist">Safe Zone Gate: 200m</span>
+    </div>
+  </div>
+
+  <!-- Interactive Prompt Banner (Top-Center so middle of screen stays clear while running) -->
+  <div id="prompt-banner" class="hidden fixed top-20 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-2 w-[92%] max-w-md pointer-events-none">
+    <div id="prompt-card" class="bg-slate-900/95 backdrop-blur-md border-2 border-emerald-400 rounded-2xl px-4 py-2.5 shadow-2xl text-center w-full pointer-events-auto">
+      <div id="prompt-title" class="font-display text-base sm:text-lg font-bold text-white">Starter Belt (+1 Speed/sec)</div>
+      <div id="prompt-sub" class="text-xs text-slate-300 mt-0.5">Hold W / Up Arrow to manually run against the belt!</div>
+      <!-- Live Treadmill Training Progress Bar -->
+      <div id="tm-progress-wrap" class="hidden w-full h-2.5 bg-slate-800 rounded-full overflow-hidden mt-2 border border-slate-700">
+        <div id="tm-progress-fill" class="h-full bg-emerald-400 transition-all duration-75" style="width: 0%;"></div>
+      </div>
+      <div id="prompt-actions" class="mt-2 flex items-center justify-center gap-2 flex-wrap"></div>
+    </div>
+  </div>
+
+  <!-- Crosshair -->
+  <div id="crosshair" class="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-10 pointer-events-none flex items-center justify-center">
+    <div class="w-3 h-3 rounded-full border-2 border-white/90 bg-sky-400/50 shadow-[0_0_8px_rgba(0,0,0,0.8)]"></div>
+  </div>
+
+  <!-- Bottom Controls & Mobile Touch Pad -->
+  <div class="fixed bottom-3 left-3 right-3 z-10 flex items-end justify-between pointer-events-none">
+    <!-- Desktop / General Hint -->
+    <div class="hidden sm:flex items-center gap-2 bg-slate-900/80 backdrop-blur-md border border-slate-700/70 rounded-2xl px-3.5 py-2 text-xs text-slate-300 pointer-events-auto">
+      <span><kbd class="px-1.5 py-0.5 bg-slate-800 rounded border border-slate-600 text-white font-bold">WASD</kbd> Manual Run</span>
+      <span>•</span>
+      <span><kbd class="px-1.5 py-0.5 bg-slate-800 rounded border border-slate-600 text-white font-bold">Click</kbd> Lock Mouse</span>
+      <span>•</span>
+      <span><kbd class="px-1.5 py-0.5 bg-slate-800 rounded border border-slate-600 text-white font-bold">Space</kbd> Jump Lava/Boxes</span>
+      <span>•</span>
+      <span><kbd class="px-1.5 py-0.5 bg-slate-800 rounded border border-slate-600 text-white font-bold">E</kbd> Buy Treadmill</span>
+      <span>•</span>
+      <span><kbd class="px-1.5 py-0.5 bg-slate-800 rounded border border-slate-600 text-white font-bold">T</kbd> Shop</span>
+    </div>
+
+    <!-- Mobile / Touch Controls -->
+    <div class="flex sm:hidden items-center gap-2 pointer-events-auto">
+      <button id="touch-left" class="w-12 h-12 rounded-2xl bg-slate-900/85 border border-slate-600 active:bg-sky-500/40 text-white font-bold text-lg flex items-center justify-center">◀</button>
+      <div class="flex flex-col gap-1.5">
+        <button id="touch-up" class="w-12 h-12 rounded-2xl bg-emerald-600/85 border border-emerald-400 active:bg-emerald-500 text-white font-bold text-lg flex items-center justify-center">▲</button>
+        <button id="touch-down" class="w-12 h-12 rounded-2xl bg-slate-900/85 border border-slate-600 active:bg-sky-500/40 text-white font-bold text-lg flex items-center justify-center">▼</button>
+      </div>
+      <button id="touch-right" class="w-12 h-12 rounded-2xl bg-slate-900/85 border border-slate-600 active:bg-sky-500/40 text-white font-bold text-lg flex items-center justify-center">▶</button>
+    </div>
+
+    <!-- Action Buttons Right -->
+    <div class="flex items-center gap-2 pointer-events-auto">
+      <button id="btn-interact" class="hidden sm:hidden px-3.5 h-12 rounded-2xl bg-amber-500 border border-amber-300 text-slate-950 font-extrabold text-xs flex items-center justify-center shadow-lg">
+        BUY [E]
+      </button>
+      <button id="btn-jump" class="sm:hidden w-14 h-12 rounded-2xl bg-sky-600/90 border border-sky-400 text-white font-bold text-xs flex items-center justify-center">
+        JUMP
+      </button>
+    </div>
+  </div>
+
+  <!-- Start / Welcome Overlay -->
+  <div id="start-modal" class="fixed inset-0 z-40 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="bg-slate-900 border-2 border-sky-400/60 rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl text-center">
+      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-500/20 border border-sky-400/40 text-sky-300 text-xs font-bold uppercase tracking-wider mb-3">
+        🏫 Newlands Intermediate Edition
+      </div>
+      <h1 class="font-display text-3xl sm:text-4xl font-bold text-white tracking-tight">
+        +1 Tung Tung Escape
+      </h1>
+      <p class="text-slate-300 text-sm sm:text-base mt-3 leading-relaxed">
+        Manually run (<span class="text-white font-bold">Hold W</span>) on treadmills in the <span class="text-emerald-300 font-semibold">Newlands Intermediate Gym</span> to gain <span class="text-emerald-300 font-semibold">+1 Speed/sec</span> (up to +40/sec). Step onto the glowing <span class="text-sky-300 font-semibold">Newlands Intermediate Hexagon</span> to enter the school and navigate <span class="text-sky-300 font-semibold">locker mazes</span>, <span class="text-amber-300 font-semibold">monkey bars & ropes</span>, and <span class="text-amber-300 font-semibold">Tung Tung Tung Sahur</span> across all <span class="text-white font-bold">17 Levels</span>!
+      </p>
+
+      <div class="grid grid-cols-3 gap-2.5 my-5 text-left">
+        <div class="bg-slate-800/80 border border-slate-700 rounded-2xl p-3">
+          <div class="text-lg">🏃</div>
+          <div class="text-xs font-bold text-white mt-1">1. Train & Lock Mouse</div>
+          <div class="text-[11px] text-slate-400 mt-0.5">Hold W on treadmills & press E to buy faster belts!</div>
+        </div>
+        <div class="bg-slate-800/80 border border-slate-700 rounded-2xl p-3">
+          <div class="text-lg">🧩</div>
+          <div class="text-xs font-bold text-white mt-1">2. Mazes & Ropes</div>
+          <div class="text-[11px] text-slate-400 mt-0.5">Navigate winding locker mazes; monkey bars & ropes slow you 50%!</div>
+        </div>
+        <div class="bg-slate-800/80 border border-slate-700 rounded-2xl p-3">
+          <div class="text-lg">🪙</div>
+          <div class="text-xs font-bold text-white mt-1">3. Safe Zone Pads</div>
+          <div class="text-[11px] text-slate-400 mt-0.5">Step on the Gold Pad to collect coins & return, or Blue Pad for Next Level!</div>
+        </div>
+      </div>
+
+      <button id="btn-start-game" class="w-full py-3.5 px-6 rounded-2xl bg-gradient-to-r from-emerald-500 to-sky-500 hover:from-emerald-400 hover:to-sky-400 text-slate-950 font-extrabold text-base sm:text-lg shadow-xl transition transform active:scale-95 cursor-pointer">
+        Lock Mouse & Enter Gym ▶
+      </button>
+    </div>
+  </div>
+
+  <!-- Treadmill Shop Modal -->
+  <div id="shop-modal" class="hidden fixed inset-0 z-40 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="bg-slate-900 border-2 border-amber-400/70 rounded-3xl max-w-lg w-full p-5 sm:p-6 shadow-2xl">
+      <div class="flex items-center justify-between mb-4">
+        <div>
+          <h2 class="font-display text-2xl font-bold text-amber-300">🏃 Newlands Gym Treadmills</h2>
+          <p class="text-xs text-slate-400">Walk up to any locked treadmill and press <strong class="text-white">E</strong>, or unlock here!</p>
+        </div>
+        <button id="btn-close-shop" class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold cursor-pointer">✕</button>
+      </div>
+      <div id="shop-list" class="space-y-2.5 max-h-[60vh] overflow-y-auto pr-1"></div>
+    </div>
+  </div>
+
+  <!-- Spooky Jumpscare Overlay (Non-Violent Intense Dark Lunge) -->
+  <div id="jumpscare-overlay" class="hidden fixed inset-0 z-50 jumpscare-bg-strobe flex flex-col items-center justify-center p-4 text-center overflow-hidden">
+    <div id="jumpscare-face" class="jumpscare-active flex flex-col items-center">
+      <!-- Realistic Shadowed Wooden Drum Totem Jumpscare SVG -->
+      <svg class="w-72 h-72 sm:w-96 sm:h-96 drop-shadow-[0_0_55px_rgba(220,38,38,0.9)]" viewBox="0 0 240 240" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <radialGradient id="woodShadow" cx="50%" cy="45%" r="55%">
+            <stop offset="0%" stop-color="#78350F"/>
+            <stop offset="65%" stop-color="#451A03"/>
+            <stop offset="100%" stop-color="#1C0A00"/>
+          </radialGradient>
+          <radialGradient id="eyeGlow" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="#FEF08A"/>
+            <stop offset="70%" stop-color="#F59E0B"/>
+            <stop offset="100%" stop-color="#991B1B"/>
+          </radialGradient>
+        </defs>
+        <!-- Carved Dark Timber Body -->
+        <rect x="38" y="18" width="164" height="204" rx="44" fill="url(#woodShadow)" stroke="#090D16" stroke-width="10"/>
+        <!-- Deep Wood Grain Cracks -->
+        <path d="M68 42C76 82 62 140 74 198" stroke="#1C0A00" stroke-width="6" stroke-linecap="round"/>
+        <path d="M172 38C164 88 178 145 166 202" stroke="#1C0A00" stroke-width="6" stroke-linecap="round"/>
+        <path d="M120 26V52" stroke="#1C0A00" stroke-width="5" stroke-linecap="round"/>
+        <!-- Piercing Wide Staring Eyes -->
+        <circle cx="88" cy="92" r="32" fill="#090D16"/>
+        <circle cx="152" cy="92" r="32" fill="#090D16"/>
+        <circle cx="88" cy="92" r="26" fill="url(#eyeGlow)" stroke="#451A03" stroke-width="4"/>
+        <circle cx="152" cy="92" r="26" fill="url(#eyeGlow)" stroke="#451A03" stroke-width="4"/>
+        <!-- Tiny Pinpoint Pupils -->
+        <circle cx="91" cy="92" r="7" fill="#000000"/>
+        <circle cx="149" cy="92" r="7" fill="#000000"/>
+        <circle cx="93" cy="89" r="2.5" fill="#FFFFFF"/>
+        <circle cx="151" cy="89" r="2.5" fill="#FFFFFF"/>
+        <!-- Heavy Scowling Brow -->
+        <path d="M52 56L114 78" stroke="#090D16" stroke-width="14" stroke-linecap="round"/>
+        <path d="M188 56L126 78" stroke="#090D16" stroke-width="14" stroke-linecap="round"/>
+        <!-- Deep Hollow Echoing Mouth -->
+        <ellipse cx="120" cy="162" rx="44" ry="34" fill="#050505" stroke="#78350F" stroke-width="6"/>
+        <ellipse cx="120" cy="166" rx="30" ry="20" fill="#2A0808"/>
+        <!-- Wooden Drumsticks Lunging Forward -->
+        <rect x="6" y="102" width="44" height="16" rx="8" transform="rotate(-22 6 102)" fill="#78350F" stroke="#090D16" stroke-width="5"/>
+        <circle cx="10" cy="105" r="13" fill="#D97706" stroke="#090D16" stroke-width="5"/>
+        <rect x="190" y="86" width="44" height="16" rx="8" transform="rotate(22 190 86)" fill="#78350F" stroke="#090D16" stroke-width="5"/>
+        <circle cx="230" cy="105" r="13" fill="#D97706" stroke="#090D16" stroke-width="5"/>
+      </svg>
+      <div class="font-display text-4xl sm:text-6xl font-extrabold text-amber-400 tracking-wider mt-1 drop-shadow-[0_0_25px_rgba(239,68,68,0.95)]">
+        TUNG TUNG TUNG SAHUR!
+      </div>
+      <p id="jumpscare-reason" class="text-rose-200 text-sm sm:text-lg font-extrabold mt-2 tracking-wide">
+        HE CAUGHT YOU IN THE DARK HALLWAY!
+      </p>
+    </div>
+  </div>
+
+  <!-- Victory Overlay (Escaped all 17 Levels) -->
+  <div id="victory-overlay" class="hidden fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4 text-center">
+    <div class="bg-slate-900 border-2 border-emerald-400 rounded-3xl max-w-md w-full p-6 sm:p-8 shadow-2xl">
+      <div class="text-5xl mb-3">🏆🎉</div>
+      <h2 class="font-display text-3xl font-bold text-emerald-300">YOU ESCAPED!</h2>
+      <p class="text-slate-300 text-sm mt-2">
+        You conquered all <span class="text-white font-bold">17 Levels</span> of Newlands Intermediate and outran Tung Tung Tung Sahur!
+      </p>
+      <div class="bg-slate-800/90 border border-amber-400/40 rounded-2xl p-4 my-5">
+        <div class="text-xs uppercase text-amber-300 font-bold">Grand Escape Bonus</div>
+        <div id="victory-coins-text" class="text-2xl font-extrabold text-white mt-1">+500 Coins 🪙</div>
+      </div>
+      <button id="btn-victory-continue" class="w-full py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-base shadow-lg transition cursor-pointer">
+        Return to Newlands Gym
+      </button>
+    </div>
+  </div>
+
+  <!-- Toast Notification Box (Replaces any alert/confirm) -->
+  <div id="toast-box" class="hidden fixed top-20 right-4 z-40 bg-slate-900/95 border border-sky-400/60 text-white px-4 py-2.5 rounded-2xl shadow-xl text-xs sm:text-sm font-semibold transition-opacity duration-300"></div>
+
+  <script>
+    /**
+     * +1 TUNG TUNG ESCAPE - 3D First-Person Web Game
+     * Setting: Newlands Intermediate Gym & 17-Level School Escape
+     * Strictly non-violent, playful arcade runner & treadmill trainer.
+     */
+
+    // ==========================================
+    // 1. GAME CONFIGURATION & AUDIO SYNTHESIZER
+    // ==========================================
+    const TOTAL_LEVELS = 17;
+    const PLAYER_EYE_HEIGHT = 1.75;
+    const PLAYER_RADIUS = 0.55;
+
+    const TREADMILLS = [
+      { id: 0, name: 'Starter Treadmill', mult: 1, cost: 0, color: '#38bdf8', desc: '+1 Speed/sec (Free Starter Belt)' },
+      { id: 1, name: 'Bronze Runner', mult: 5, cost: 25, color: '#f59e0b', desc: '+5 Speed/sec • 5x Faster Training' },
+      { id: 2, name: 'Silver Sprinter', mult: 10, cost: 110, color: '#e2e8f0', desc: '+10 Speed/sec • 10x Faster Training' },
+      { id: 3, name: 'Gold Turbo Belt', mult: 20, cost: 350, color: '#fbbf24', desc: '+20 Speed/sec • 20x Faster Training' },
+      { id: 4, name: 'Newlands Sonic Belt', mult: 40, cost: 950, color: '#a855f7', desc: '+40 Speed/sec • Ultimate Gym Belt' }
+    ];
+
+    const TUNG_LEVEL_SPEEDS = [
+      45, 100, 140, 185, 235, 290, 350, 415, 485,
+      560, 640, 725, 815, 910, 1010, 1120, 1250
+    ];
+
+    function getTungSpeedForLevel(levelNum) {
+      const idx = Math.max(0, Math.min(TUNG_LEVEL_SPEEDS.length - 1, levelNum - 1));
+      return TUNG_LEVEL_SPEEDS[idx];
+    }
+
+    function getLevelSafeZoneReward(levelNum) {
+      return Math.round(25 * Math.pow(1.42, levelNum - 1));
+    }
+
+    function getLevelSpecialtyType(levelNum) {
+      if (levelNum === 2 || levelNum === 6 || levelNum === 11 || levelNum === 16) return 'MAZE';
+      if (levelNum === 3 || levelNum === 8 || levelNum === 13) return 'MONKEY_BARS';
+      if (levelNum === 5 || levelNum === 10 || levelNum === 15) return 'ROPES';
+      return null;
+    }
+
+    function getPlayerMoveVelocity(speedStat) {
+      return Math.min(28, 7.2 + Math.sqrt(Math.max(0, speedStat)) * 0.72);
+    }
+
+    function getTungMoveVelocity(tungSpeedUnits) {
+      return Math.min(29, 5.8 + Math.sqrt(Math.max(0, tungSpeedUnits)) * 0.72);
+    }
+
+    // ==========================================
+    // 2. GAME STATE
+    // ==========================================
+    const state = {
+      started: false,
+      mode: 'GYM', // 'GYM' | 'CHASE' | 'JUMPSCARE' | 'VICTORY'
+      speedStat: 10.0,
+      coins: 0,
+      runCoins: 0,
+      ownedTreadmills: [0],
+      currentLevel: 1,
+      levelEndZ: -200,
+      safeZoneEndZ: -228,
+      pos: new THREE.Vector3(0, PLAYER_EYE_HEIGHT, 14),
+      vel: new THREE.Vector3(0, 0, 0),
+      yaw: 0,
+      pitch: 0,
+      onGround: true,
+      coyoteTimer: 0,
+      bobTimer: 0,
+      chaserPos: new THREE.Vector3(0, 0, 13.5),
+      tungBeatTimer: 0,
+      keys: {},
+      isDragging: false,
+      lastMouseX: 0,
+      lastMouseY: 0
+    };
+
+    // Web Audio API Synthesizer (No external sound URLs)
+    const sfx = {
+      ctx: null,
+      enabled: true,
+      init() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) this.ctx = new AudioCtx();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
+      },
+      playTone(freq, type = 'sine', duration = 0.12, gainVal = 0.14, endFreq = null) {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+        try {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+          if (endFreq) {
+            osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), this.ctx.currentTime + duration);
+          }
+          gain.gain.setValueAtTime(gainVal, this.ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start();
+          osc.stop(this.ctx.currentTime + duration);
+        } catch (e) {}
+      },
+      playStep(pitch = 1.0) {
+        this.playTone(130 * pitch, 'triangle', 0.06, 0.06, 75);
+      },
+      playSpeedUp(tier = 1) {
+        this.playTone(340 + tier * 55, 'sine', 0.14, 0.12, 620 + tier * 70);
+      },
+      playCoin() {
+        this.playTone(880, 'sine', 0.1, 0.14, 1320);
+        setTimeout(() => this.playTone(1320, 'sine', 0.14, 0.14, 1760), 75);
+      },
+      playJump() {
+        this.playTone(220, 'sine', 0.16, 0.12, 460);
+      },
+      playPortal() {
+        this.playTone(320, 'triangle', 0.32, 0.16, 840);
+      },
+      playTungBeat(intensity = 0.5) {
+        const vol = Math.min(0.24, 0.04 + intensity * 0.18);
+        this.playTone(150, 'triangle', 0.11, vol, 88);
+      },
+      playJumpscare() {
+        // Multi-layered dissonant horror stinger + deep sub-bass boom
+        this.playTone(95, 'sawtooth', 0.65, 0.34, 42);
+        this.playTone(101, 'square', 0.65, 0.3, 45);
+        this.playTone(466, 'sawtooth', 0.5, 0.24, 185);
+        this.playTone(495, 'sawtooth', 0.5, 0.24, 196);
+        setTimeout(() => {
+          this.playTone(140, 'sawtooth', 0.45, 0.3, 55);
+          this.playTone(587, 'square', 0.35, 0.2, 220);
+        }, 120);
+        setTimeout(() => {
+          this.playTone(82, 'triangle', 0.55, 0.34, 38);
+        }, 250);
+      }
+    };
+
+    // ==========================================
+    // 3. THREE.JS SCENE, CAMERA, RENDERER & REALISTIC PBR TEXTURES
+    // ==========================================
+    const canvas = document.getElementById('game-canvas');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color('#1e293b');
+    scene.fog = new THREE.FogExp2('#1e293b', 0.014);
+
+    const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 300);
+    camera.rotation.order = 'YXZ';
+    scene.add(camera);
+
+    // Subtle player flashlight in school corridors for realism & tension
+    const playerFlashlight = new THREE.SpotLight('#fffbeb', 1.35, 65, Math.PI / 4.2, 0.45, 1.1);
+    playerFlashlight.position.set(0, -0.15, 0);
+    playerFlashlight.target.position.set(0, -0.25, -15);
+    camera.add(playerFlashlight);
+    camera.add(playerFlashlight.target);
+    playerFlashlight.visible = false;
+
+    // First-Person Climbing Hands (Visible on Monkey Bars & Climbing Ropes)
+    const fpHandsGroup = new THREE.Group();
+    const fpArmMat = new THREE.MeshStandardMaterial({ color: '#f59e0b', roughness: 0.45 });
+    const fpGloveMat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.6 });
+
+    function createFpArm() {
+      const armPivot = new THREE.Group();
+      const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 0.48, 10), fpArmMat);
+      forearm.rotation.x = Math.PI / 2;
+      forearm.position.z = -0.22;
+      armPivot.add(forearm);
+
+      const hand = new THREE.Mesh(new THREE.SphereGeometry(0.08, 12, 12), fpGloveMat);
+      hand.position.z = -0.46;
+      armPivot.add(hand);
+      return armPivot;
+    }
+
+    const fpLeftArm = createFpArm();
+    fpLeftArm.position.set(-0.34, 0.16, -0.35);
+    fpHandsGroup.add(fpLeftArm);
+
+    const fpRightArm = createFpArm();
+    fpRightArm.position.set(0.34, 0.16, -0.35);
+    fpHandsGroup.add(fpRightArm);
+
+    fpHandsGroup.visible = false;
+    camera.add(fpHandsGroup);
+
+    const hemiLight = new THREE.HemisphereLight('#f8fafc', '#334155', 0.72);
+    hemiLight.position.set(0, 30, 0);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight('#fff7ed', 0.95);
+    dirLight.position.set(16, 34, 20);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.width = 1024;
+    dirLight.shadow.mapSize.height = 1024;
+    scene.add(dirLight);
+
+    // Procedural Realistic PBR Canvas Texture Helpers
+    function makeGymFloorTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 512;
+      const ctx = c.getContext('2d');
+      // Realistic varnished maple hardwood planks
+      const plankColors = ['#b45309', '#c2610c', '#9a3412', '#d97706', '#a16207'];
+      const plankH = 32;
+      for (let y = 0; y < 512; y += plankH) {
+        const row = y / plankH;
+        const offset = (row % 2) * 64;
+        for (let x = -64; x < 512; x += 128) {
+          ctx.fillStyle = plankColors[(row + Math.abs(x / 128)) % plankColors.length];
+          ctx.fillRect(x + offset, y, 128, plankH);
+          // Subtle wood grain streaks
+          ctx.fillStyle = 'rgba(69, 26, 3, 0.16)';
+          ctx.fillRect(x + offset + 6, y + 8, 114, 2);
+          ctx.fillRect(x + offset + 12, y + 20, 98, 2);
+          ctx.strokeStyle = 'rgba(41, 15, 2, 0.45)';
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(x + offset, y, 128, plankH);
+        }
+      }
+      // Painted gym court lines
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+      ctx.lineWidth = 7;
+      ctx.strokeRect(16, 16, 480, 480);
+      ctx.strokeStyle = 'rgba(14, 165, 233, 0.45)';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.arc(256, 256, 110, 0, Math.PI * 2);
+      ctx.stroke();
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(7, 7);
+      return tex;
+    }
+
+    function makeHallwayFloorTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 512;
+      const ctx = c.getContext('2d');
+      // Realistic polished school terrazzo / linoleum tiles with grout & speckles
+      const tileSize = 128;
+      for (let y = 0; y < 512; y += tileSize) {
+        for (let x = 0; x < 512; x += tileSize) {
+          const isAlt = ((x / tileSize) + (y / tileSize)) % 2 === 0;
+          ctx.fillStyle = isAlt ? '#cbd5e1' : '#94a3b8';
+          ctx.fillRect(x, y, tileSize, tileSize);
+          // Terrazzo mineral flecks
+          for (let s = 0; s < 35; s++) {
+            const sx = x + ((s * 37 + x) % (tileSize - 6)) + 3;
+            const sy = y + ((s * 53 + y) % (tileSize - 6)) + 3;
+            ctx.fillStyle = s % 3 === 0 ? 'rgba(255,255,255,0.45)' : 'rgba(30,41,59,0.28)';
+            ctx.fillRect(sx, sy, 3, 3);
+          }
+          ctx.strokeStyle = '#475569';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(x, y, tileSize, tileSize);
+        }
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(6, 60);
+      return tex;
+    }
+
+    function makeBrickWallTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(0, 0, 512, 512);
+      const rows = 16;
+      const cols = 8;
+      const bh = 512 / rows;
+      const bw = 512 / cols;
+      for (let r = 0; r < rows; r++) {
+        const offset = (r % 2) * (bw / 2);
+        for (let col = -1; col <= cols; col++) {
+          const shade = 44 + ((r * 7 + col * 13) % 18);
+          ctx.fillStyle = `rgb(${shade}, ${shade + 10}, ${shade + 24})`;
+          ctx.fillRect(col * bw + offset + 2, r * bh + 2, bw - 4, bh - 4);
+        }
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(16, 3);
+      return tex;
+    }
+
+    function makeSignTexture(title, subtitle, bgColor = '#0f172a', accentColor = '#38bdf8') {
+      const c = document.createElement('canvas');
+      c.width = 1024;
+      c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = bgColor;
+      ctx.fillRect(0, 0, 1024, 256);
+      ctx.strokeStyle = accentColor;
+      ctx.lineWidth = 14;
+      ctx.strokeRect(12, 12, 1000, 232);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 54px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(title, 512, 112);
+      ctx.fillStyle = accentColor;
+      ctx.font = 'bold 34px sans-serif';
+      ctx.fillText(subtitle, 512, 184);
+      return new THREE.CanvasTexture(c);
+    }
+
+    function makeTreadmillBeltTexture(accentColor) {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(0, 0, 256, 512);
+      ctx.fillStyle = accentColor;
+      for (let y = 0; y < 512; y += 64) {
+        ctx.fillRect(28, y + 18, 200, 14);
+        ctx.beginPath();
+        ctx.moveTo(128, y + 4);
+        ctx.lineTo(156, y + 22);
+        ctx.lineTo(100, y + 22);
+        ctx.closePath();
+        ctx.fill();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      return tex;
+    }
+
+    // ==========================================
+    // 4. SOLID WALL COLLISION & ENVIRONMENT GROUPS
+    // ==========================================
+    const gymGroup = new THREE.Group();
+    const chaseGroup = new THREE.Group();
+    scene.add(gymGroup);
+    scene.add(chaseGroup);
+    chaseGroup.visible = false;
+
+    const gymColliders = [];
+    let levelColliders = [];
+    let levelSlowZones = [];
+    let levelMovingHazards = [];
+    let safeZonePedestalCoins = [];
+    let safeZonePads = null;
+
+    function moveWithSolidCollisions(pos, dx, dz, colliders, footY) {
+      // Axis-separated X resolution
+      pos.x += dx;
+      for (const box of colliders) {
+        if (footY < box.topY - 0.12) {
+          if (
+            pos.x + PLAYER_RADIUS > box.minX &&
+            pos.x - PLAYER_RADIUS < box.maxX &&
+            pos.z + PLAYER_RADIUS > box.minZ &&
+            pos.z - PLAYER_RADIUS < box.maxZ
+          ) {
+            if (dx > 0) pos.x = box.minX - PLAYER_RADIUS;
+            else if (dx < 0) pos.x = box.maxX + PLAYER_RADIUS;
+          }
+        }
+      }
+
+      // Axis-separated Z resolution
+      pos.z += dz;
+      for (const box of colliders) {
+        if (footY < box.topY - 0.12) {
+          if (
+            pos.x + PLAYER_RADIUS > box.minX &&
+            pos.x - PLAYER_RADIUS < box.maxX &&
+            pos.z + PLAYER_RADIUS > box.minZ &&
+            pos.z - PLAYER_RADIUS < box.maxZ
+          ) {
+            if (dz > 0) pos.z = box.minZ - PLAYER_RADIUS;
+            else if (dz < 0) pos.z = box.maxZ + PLAYER_RADIUS;
+          }
+        }
+      }
+    }
+
+    function getGroundHeightAt(pos, colliders, footY) {
+      let highest = 0;
+      for (const box of colliders) {
+        if (
+          pos.x + PLAYER_RADIUS * 0.7 > box.minX &&
+          pos.x - PLAYER_RADIUS * 0.7 < box.maxX &&
+          pos.z + PLAYER_RADIUS * 0.7 > box.minZ &&
+          pos.z - PLAYER_RADIUS * 0.7 < box.maxZ
+        ) {
+          if (footY >= box.topY - 0.25 && box.topY > highest) {
+            highest = box.topY;
+          }
+        }
+      }
+      return highest;
+    }
+
+    // ==========================================
+    // 5. BUILD NEWLANDS INTERMEDIATE GYM
+    // ==========================================
+    const treadmillMeshes = [];
+    let portalHexMesh = null;
+    let portalRingMesh = null;
+    const PORTAL_POS = new THREE.Vector3(0, 0.14, -13.5);
+
+    function buildGymEnvironment() {
+      // Gym Floor with realistic varnished hardwood reflection
+      const gymFloorTex = makeGymFloorTexture();
+      const gymFloor = new THREE.Mesh(
+        new THREE.PlaneGeometry(44, 44),
+        new THREE.MeshStandardMaterial({
+          map: gymFloorTex,
+          bumpMap: gymFloorTex,
+          bumpScale: 0.03,
+          roughness: 0.34,
+          metalness: 0.08
+        })
+      );
+      gymFloor.rotation.x = -Math.PI / 2;
+      gymFloor.receiveShadow = true;
+      gymGroup.add(gymFloor);
+
+      // Gym Ceiling & Steel Roof Trusses
+      const gymCeiling = new THREE.Mesh(
+        new THREE.PlaneGeometry(44, 44),
+        new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.85, side: THREE.DoubleSide })
+      );
+      gymCeiling.rotation.x = Math.PI / 2;
+      gymCeiling.position.y = 10.2;
+      gymGroup.add(gymCeiling);
+
+      const trussMat = new THREE.MeshStandardMaterial({ color: '#334155', metalness: 0.65, roughness: 0.35 });
+      for (let tz = -16; tz <= 16; tz += 8) {
+        const beam = new THREE.Mesh(new THREE.BoxGeometry(43, 0.45, 0.45), trussMat);
+        beam.position.set(0, 9.7, tz);
+        gymGroup.add(beam);
+      }
+
+      // Gym Walls (Painted Cinderblock Brick Colliders)
+      const gymBrickTex = makeBrickWallTexture();
+      gymBrickTex.repeat.set(10, 3);
+      const wallMat = new THREE.MeshStandardMaterial({
+        map: gymBrickTex,
+        bumpMap: gymBrickTex,
+        bumpScale: 0.04,
+        color: '#3b82f6',
+        roughness: 0.68
+      });
+
+      const walls = [
+        { x: 0, y: 5, z: -22, w: 44, h: 10, d: 1 },
+        { x: 0, y: 5, z: 22, w: 44, h: 10, d: 1 },
+        { x: -22, y: 5, z: 0, w: 1, h: 10, d: 44 },
+        { x: 22, y: 5, z: 0, w: 1, h: 10, d: 44 }
+      ];
+      walls.forEach(w => {
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(w.w, w.h, w.d), wallMat);
+        mesh.position.set(w.x, w.y, w.z);
+        gymGroup.add(mesh);
+        gymColliders.push({
+          minX: w.x - w.w / 2,
+          maxX: w.x + w.w / 2,
+          minZ: w.z - w.d / 2,
+          maxZ: w.z + w.d / 2,
+          topY: w.y + w.h / 2
+        });
+      });
+
+      // Gym Banner
+      const bannerTex = makeSignTexture(
+        'NEWLANDS INTERMEDIATE GYM',
+        'RUN ON TREADMILLS (+1 TO +40/s) • ENTER HEXAGON FOR LEVEL 1',
+        '#0f172a',
+        '#38bdf8'
+      );
+      const banner = new THREE.Mesh(
+        new THREE.PlaneGeometry(24, 4.8),
+        new THREE.MeshBasicMaterial({ map: bannerTex })
+      );
+      banner.position.set(0, 6.2, -21.4);
+      gymGroup.add(banner);
+
+      // Glowing Newlands Intermediate Hexagon Portal
+      const hexGeo = new THREE.CylinderGeometry(3.2, 3.2, 0.25, 6);
+      const hexMat = new THREE.MeshStandardMaterial({
+        color: '#0ea5e9',
+        emissive: '#0284c7',
+        emissiveIntensity: 0.85,
+        roughness: 0.25
+      });
+      portalHexMesh = new THREE.Mesh(hexGeo, hexMat);
+      portalHexMesh.position.copy(PORTAL_POS);
+      gymGroup.add(portalHexMesh);
+
+      const ringGeo = new THREE.RingGeometry(3.3, 3.75, 6);
+      const ringMat = new THREE.MeshBasicMaterial({ color: '#7dd3fc', side: THREE.DoubleSide });
+      portalRingMesh = new THREE.Mesh(ringGeo, ringMat);
+      portalRingMesh.rotation.x = -Math.PI / 2;
+      portalRingMesh.position.set(PORTAL_POS.x, 0.16, PORTAL_POS.z);
+      gymGroup.add(portalRingMesh);
+
+      const portalSignTex = makeSignTexture(
+        'NEWLANDS INTERMEDIATE PORTAL',
+        'STEP ON HEXAGON TO ENTER LEVEL 1!',
+        '#0c4a6e',
+        '#7dd3fc'
+      );
+      const portalSign = new THREE.Mesh(
+        new THREE.PlaneGeometry(7.2, 1.9),
+        new THREE.MeshBasicMaterial({ map: portalSignTex, side: THREE.DoubleSide })
+      );
+      portalSign.position.set(PORTAL_POS.x, 2.7, PORTAL_POS.z - 2.6);
+      gymGroup.add(portalSign);
+
+      // Build 5 Treadmills in the Gym
+      const positions = [
+        { x: -12, z: -2 },
+        { x: -6, z: 3 },
+        { x: 0, z: 3 },
+        { x: 6, z: 3 },
+        { x: 12, z: -2 }
+      ];
+
+      TREADMILLS.forEach((tm, idx) => {
+        const p = positions[idx];
+        const group = new THREE.Group();
+        group.position.set(p.x, 0, p.z);
+
+        // Treadmill Base Frame
+        const baseMesh = new THREE.Mesh(
+          new THREE.BoxGeometry(2.6, 0.34, 4.6),
+          new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.5 })
+        );
+        baseMesh.position.y = 0.17;
+        group.add(baseMesh);
+
+        // Moving Belt Surface
+        const beltTex = makeTreadmillBeltTexture(tm.color);
+        const beltMesh = new THREE.Mesh(
+          new THREE.BoxGeometry(2.1, 0.06, 4.1),
+          new THREE.MeshStandardMaterial({ map: beltTex, roughness: 0.4 })
+        );
+        beltMesh.position.y = 0.35;
+        group.add(beltMesh);
+
+        // Front Console & Handles
+        const postMat = new THREE.MeshStandardMaterial({ color: '#334155', metalness: 0.4, roughness: 0.4 });
+        const leftPost = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 1.4, 8), postMat);
+        leftPost.position.set(-1.05, 0.9, -1.95);
+        group.add(leftPost);
+
+        const rightPost = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 1.4, 8), postMat);
+        rightPost.position.set(1.05, 0.9, -1.95);
+        group.add(rightPost);
+
+        const consoleBox = new THREE.Mesh(
+          new THREE.BoxGeometry(2.3, 0.55, 0.45),
+          new THREE.MeshStandardMaterial({ color: tm.color, roughness: 0.35 })
+        );
+        consoleBox.position.set(0, 1.55, -1.95);
+        consoleBox.rotation.x = -0.35;
+        group.add(consoleBox);
+
+        // Overhead Treadmill Label Sign
+        const labelTex = makeSignTexture(
+          tm.name.toUpperCase(),
+          tm.cost === 0 ? `+${tm.mult} SPEED/SEC (FREE)` : `+${tm.mult} SPEED/SEC • ${tm.cost} COINS [E]`,
+          '#0f172a',
+          tm.color
+        );
+        const labelPlane = new THREE.Mesh(
+          new THREE.PlaneGeometry(3.2, 0.9),
+          new THREE.MeshBasicMaterial({ map: labelTex, side: THREE.DoubleSide })
+        );
+        labelPlane.position.set(0, 2.55, -1.95);
+        group.add(labelPlane);
+
+        // Lock Overlay Barrier (Hidden once unlocked)
+        const lockMesh = new THREE.Mesh(
+          new THREE.BoxGeometry(2.5, 1.3, 4.4),
+          new THREE.MeshBasicMaterial({ color: '#f59e0b', wireframe: true, transparent: true, opacity: 0.65 })
+        );
+        lockMesh.position.y = 0.85;
+        group.add(lockMesh);
+
+        gymGroup.add(group);
+        treadmillMeshes.push({
+          tm,
+          x: p.x,
+          z: p.z,
+          beltTex,
+          lockMesh
+        });
+      });
+    }
+
+    // ==========================================
+    // 6. BUILD TUNG TUNG TUNG SAHUR 3D CHARACTER
+    // ==========================================
+    let chaserMesh = null;
+    let chaserLeftLeg = null;
+    let chaserRightLeg = null;
+    let chaserLeftArm = null;
+    let chaserRightArm = null;
+
+    function buildChaserCharacter() {
+      const group = new THREE.Group();
+      const woodMat = new THREE.MeshStandardMaterial({ color: '#92400e', roughness: 0.6 });
+      const drumStickMat = new THREE.MeshStandardMaterial({ color: '#fbbf24', roughness: 0.4 });
+      const whiteMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
+      const pupilMat = new THREE.MeshBasicMaterial({ color: '#0f172a' });
+
+      // Cylindrical Wooden Log Body
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.85, 2.7, 16), woodMat);
+      body.position.y = 2.15;
+      group.add(body);
+
+      // Googly Cartoon Eyes
+      const leftEye = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 12), whiteMat);
+      leftEye.position.set(-0.34, 2.75, 0.76);
+      group.add(leftEye);
+
+      const rightEye = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 12), whiteMat);
+      rightEye.position.set(0.34, 2.75, 0.76);
+      group.add(rightEye);
+
+      const leftPupil = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 10), pupilMat);
+      leftPupil.position.set(-0.32, 2.75, 1.0);
+      group.add(leftPupil);
+
+      const rightPupil = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 10), pupilMat);
+      rightPupil.position.set(0.32, 2.75, 1.0);
+      group.add(rightPupil);
+
+      // Mouth & Scowling Eyebrows
+      const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.22, 0.12), pupilMat);
+      mouth.position.set(0, 2.15, 0.85);
+      group.add(mouth);
+
+      // Wooden Legs
+      chaserLeftLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.9, 10), woodMat);
+      chaserLeftLeg.position.set(-0.36, 0.45, 0);
+      group.add(chaserLeftLeg);
+
+      chaserRightLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.9, 10), woodMat);
+      chaserRightLeg.position.set(0.36, 0.45, 0);
+      group.add(chaserRightLeg);
+
+      // Wooden Drumstick Arms
+      chaserLeftArm = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 1.15, 8), drumStickMat);
+      chaserLeftArm.position.set(-1.05, 2.1, 0.25);
+      chaserLeftArm.rotation.x = Math.PI / 3;
+      group.add(chaserLeftArm);
+
+      chaserRightArm = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 1.15, 8), drumStickMat);
+      chaserRightArm.position.set(1.05, 2.1, 0.25);
+      chaserRightArm.rotation.x = Math.PI / 3;
+      group.add(chaserRightArm);
+
+      return group;
+    }
+
+    // ==========================================
+    // 7. BUILD 17-LEVEL SCHOOL HALLWAYS & SAFE ZONE
+    // ==========================================
+    function buildSchoolLevel(levelNum) {
+      while (chaseGroup.children.length > 0) {
+        chaseGroup.remove(chaseGroup.children[0]);
+      }
+      levelColliders = [];
+      levelSlowZones = [];
+      levelMovingHazards = [];
+      safeZonePedestalCoins = [];
+      safeZonePads = null;
+
+      const hallwayHalfWidth = 9.0;
+      const hallLength = 190 + levelNum * 16; // Progressively longer hallways
+      state.levelEndZ = -hallLength;
+      state.safeZoneEndZ = -hallLength - 28;
+      const totalFloorLength = hallLength + 44;
+
+      // Hallway Floor with realistic polished tile specular & bump
+      const floorTex = makeHallwayFloorTexture();
+      floorTex.repeat.set(6, Math.round(totalFloorLength / 4));
+      const hallFloor = new THREE.Mesh(
+        new THREE.PlaneGeometry(hallwayHalfWidth * 2, totalFloorLength),
+        new THREE.MeshStandardMaterial({
+          map: floorTex,
+          bumpMap: floorTex,
+          bumpScale: 0.025,
+          roughness: 0.32,
+          metalness: 0.1
+        })
+      );
+      hallFloor.rotation.x = -Math.PI / 2;
+      hallFloor.position.set(0, 0, -totalFloorLength / 2 + 16);
+      hallFloor.receiveShadow = true;
+      chaseGroup.add(hallFloor);
+
+      // Acoustic Ceiling & Recessed Fluorescent School Lights
+      const ceiling = new THREE.Mesh(
+        new THREE.PlaneGeometry(hallwayHalfWidth * 2, totalFloorLength),
+        new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.85, side: THREE.DoubleSide })
+      );
+      ceiling.rotation.x = Math.PI / 2;
+      ceiling.position.set(0, 7.5, -totalFloorLength / 2 + 16);
+      chaseGroup.add(ceiling);
+
+      const lightFixtureMat = new THREE.MeshBasicMaterial({ color: '#f8fafc' });
+      for (let lz = 4; lz > state.safeZoneEndZ + 6; lz -= 22) {
+        const fixture = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.14, 1.1), lightFixtureMat);
+        fixture.position.set(0, 7.42, lz);
+        chaseGroup.add(fixture);
+      }
+
+      // Solid Painted Brick Corridor Walls
+      const hallBrickTex = makeBrickWallTexture();
+      hallBrickTex.repeat.set(Math.round(totalFloorLength / 6), 3);
+      const wallMat = new THREE.MeshStandardMaterial({
+        map: hallBrickTex,
+        bumpMap: hallBrickTex,
+        bumpScale: 0.04,
+        color: '#64748b',
+        roughness: 0.72
+      });
+      const leftWall = new THREE.Mesh(new THREE.BoxGeometry(1.5, 8, totalFloorLength), wallMat);
+      leftWall.position.set(-hallwayHalfWidth - 0.75, 4, -totalFloorLength / 2 + 16);
+      chaseGroup.add(leftWall);
+      levelColliders.push({
+        minX: -hallwayHalfWidth - 2,
+        maxX: -hallwayHalfWidth,
+        minZ: state.safeZoneEndZ - 5,
+        maxZ: 20,
+        topY: 8
+      });
+
+      const rightWall = new THREE.Mesh(new THREE.BoxGeometry(1.5, 8, totalFloorLength), wallMat);
+      rightWall.position.set(hallwayHalfWidth + 0.75, 4, -totalFloorLength / 2 + 16);
+      chaseGroup.add(rightWall);
+      levelColliders.push({
+        minX: hallwayHalfWidth,
+        maxX: hallwayHalfWidth + 2,
+        minZ: state.safeZoneEndZ - 5,
+        maxZ: 20,
+        topY: 8
+      });
+
+      const backWall = new THREE.Mesh(new THREE.BoxGeometry(hallwayHalfWidth * 2 + 3, 8, 1.5), wallMat);
+      backWall.position.set(0, 4, 16);
+      chaseGroup.add(backWall);
+      levelColliders.push({
+        minX: -hallwayHalfWidth - 2,
+        maxX: hallwayHalfWidth + 2,
+        minZ: 15.25,
+        maxZ: 17,
+        topY: 8
+      });
+
+      function addSolidBox(cx, cy, cz, w, h, d, mat) {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+        m.position.set(cx, cy, cz);
+        chaseGroup.add(m);
+        levelColliders.push({
+          minX: cx - w / 2,
+          maxX: cx + w / 2,
+          minZ: cz - d / 2,
+          maxZ: cz + d / 2,
+          topY: cy + h / 2
+        });
+        return m;
+      }
+
+      const lockerMat = new THREE.MeshStandardMaterial({ color: '#0284c7', roughness: 0.45 });
+      const mazeWallMat = new THREE.MeshStandardMaterial({ color: '#1d4ed8', roughness: 0.5 });
+      const deskMat = new THREE.MeshStandardMaterial({ color: '#b45309', roughness: 0.6 });
+      const barMat = new THREE.MeshStandardMaterial({ color: '#facc15', metalness: 0.5, roughness: 0.3 });
+      const ropeMat = new THREE.MeshStandardMaterial({ color: '#d97706', roughness: 0.85 });
+      const hazardMat = new THREE.MeshStandardMaterial({ color: '#f97316', roughness: 0.4 });
+
+      const specialtyType = getLevelSpecialtyType(levelNum);
+      const bannerTitle = specialtyType === 'MAZE'
+        ? `LEVEL ${levelNum}: LOCKER LABYRINTH MAZE!`
+        : specialtyType === 'MONKEY_BARS'
+          ? `LEVEL ${levelNum}: MONKEY BARS GAUNTLET!`
+          : specialtyType === 'ROPES'
+            ? `LEVEL ${levelNum}: CLIMBING ROPES GAUNTLET!`
+            : `LEVEL ${levelNum} / ${TOTAL_LEVELS} — NEWLANDS HALLWAY`;
+      const bannerSub = specialtyType === 'MAZE'
+        ? `FIND THE PATH THROUGH THE SCHOOL LOCKER MAZE • TUNG TUNG: ${getTungSpeedForLevel(levelNum)}`
+        : specialtyType
+          ? `ALL ${specialtyType === 'MONKEY_BARS' ? 'MONKEY BARS' : 'ROPES'} (-50% CLIMB SPEED) • TUNG TUNG: ${getTungSpeedForLevel(levelNum)}`
+          : `TUNG TUNG SPEED: ${getTungSpeedForLevel(levelNum)} • RUN TO SAFE ZONE!`;
+
+      const startBannerTex = makeSignTexture(
+        bannerTitle,
+        bannerSub,
+        '#0f172a',
+        specialtyType ? '#facc15' : '#38bdf8'
+      );
+      const startBanner = new THREE.Mesh(
+        new THREE.PlaneGeometry(15, 3.2),
+        new THREE.MeshBasicMaterial({ map: startBannerTex })
+      );
+      startBanner.position.set(0, 5.4, -10);
+      chaseGroup.add(startBanner);
+
+      function buildOverheadRig(type, zoneMinZ, zoneMaxZ) {
+        const isMonkeyBars = type === 'MONKEY_BARS';
+        levelSlowZones.push({
+          type,
+          minX: -hallwayHalfWidth,
+          maxX: hallwayHalfWidth,
+          minZ: zoneMinZ,
+          maxZ: zoneMaxZ
+        });
+
+        if (isMonkeyBars) {
+          addSolidBox(-6.5, 2.5, zoneMaxZ, 0.5, 5, 0.5, barMat);
+          addSolidBox(6.5, 2.5, zoneMaxZ, 0.5, 5, 0.5, barMat);
+          addSolidBox(-6.5, 2.5, zoneMinZ, 0.5, 5, 0.5, barMat);
+          addSolidBox(6.5, 2.5, zoneMinZ, 0.5, 5, 0.5, barMat);
+
+          const railLen = zoneMaxZ - zoneMinZ;
+          const midZ = (zoneMaxZ + zoneMinZ) / 2;
+          const leftRail = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.28, railLen), barMat);
+          leftRail.position.set(-6.5, 4.9, midZ);
+          chaseGroup.add(leftRail);
+
+          const rightRail = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.28, railLen), barMat);
+          rightRail.position.set(6.5, 4.9, midZ);
+          chaseGroup.add(rightRail);
+
+          for (let rz = zoneMaxZ - 1.2; rz >= zoneMinZ + 1.2; rz -= 2.4) {
+            const rung = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 13.0, 10), barMat);
+            rung.rotation.z = Math.PI / 2;
+            rung.position.set(0, 4.9, rz);
+            chaseGroup.add(rung);
+          }
+        } else {
+          // Overhead Climbing Ropes Rig
+          for (let rz = zoneMaxZ - 1.5; rz >= zoneMinZ + 1.5; rz -= 3.2) {
+            for (const rx of [-5.2, -1.7, 1.7, 5.2]) {
+              const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 6.2, 8), ropeMat);
+              rope.position.set(rx, 4.3, rz);
+              chaseGroup.add(rope);
+            }
+          }
+        }
+      }
+
+      if (specialtyType === 'MAZE') {
+        // Dedicated Winding School Locker Maze Level (Wide, fair pathways!)
+        let mz = -20;
+        let rowIdx = 0;
+        const rowSpacing = Math.max(12.5, 15.5 - levelNum * 0.15);
+        while (mz > state.levelEndZ + 18) {
+          const layout = (rowIdx + levelNum) % 4;
+          if (layout === 0) {
+            // Wide opening on left-center with clear sightlines
+            addSolidBox(-6.8, 2.4, mz, 4.4, 4.8, 1.2, mazeWallMat);
+            addSolidBox(4.4, 2.4, mz, 9.2, 4.8, 1.2, mazeWallMat);
+            addSolidBox(-1.2, 2.4, mz - rowSpacing * 0.45, 1.1, 4.8, rowSpacing * 0.55, lockerMat);
+          } else if (layout === 1) {
+            // Wide opening on right-center
+            addSolidBox(-4.4, 2.4, mz, 9.2, 4.8, 1.2, mazeWallMat);
+            addSolidBox(6.8, 2.4, mz, 4.4, 4.8, 1.2, mazeWallMat);
+            addSolidBox(1.2, 2.4, mz - rowSpacing * 0.45, 1.1, 4.8, rowSpacing * 0.55, lockerMat);
+          } else if (layout === 2) {
+            // Double-chamber split corridor (both paths passable or wide bypass!)
+            const narrowLeft = rowIdx % 2 === 0;
+            addSolidBox(0, 2.4, mz - rowSpacing * 0.35, 1.2, 4.8, rowSpacing * 0.65, mazeWallMat);
+            if (narrowLeft) {
+              addSolidBox(-5.6, 2.4, mz - rowSpacing * 0.6, 6.8, 4.8, 1.2, lockerMat);
+            } else {
+              addSolidBox(5.6, 2.4, mz - rowSpacing * 0.6, 6.8, 4.8, 1.2, lockerMat);
+            }
+          } else {
+            // Staggered locker chicane with wide 5m+ lanes
+            addSolidBox(-5.2, 2.4, mz, 7.6, 4.8, 1.2, lockerMat);
+            addSolidBox(5.2, 2.4, mz - rowSpacing * 0.48, 7.6, 4.8, 1.2, mazeWallMat);
+          }
+          mz -= rowSpacing;
+          rowIdx++;
+        }
+      } else if (specialtyType) {
+        // Dedicated Monkey Bars-only or Ropes-only level!
+        buildOverheadRig(specialtyType, state.levelEndZ + 8, -16);
+      } else {
+        // Progressive multi-obstacle hallway sections (no lava!)
+        let cursorZ = -22;
+        let segmentIdx = 0;
+        const gapStep = Math.max(17, 25 - Math.floor(levelNum * 0.45));
+
+        while (cursorZ > state.levelEndZ + 18) {
+          const pattern = (segmentIdx + levelNum) % 4;
+
+          if (pattern === 0) {
+            // Solid Locker Maze Baffles
+            const side = segmentIdx % 2 === 0 ? -1 : 1;
+            const baffleW = Math.min(13.2, 10.6 + levelNum * 0.15);
+            addSolidBox(side * (hallwayHalfWidth - baffleW / 2), 2.2, cursorZ, baffleW, 4.4, 1.4, lockerMat);
+            addSolidBox(-side * (hallwayHalfWidth - baffleW / 2), 2.2, cursorZ - 7.5, baffleW, 4.4, 1.4, lockerMat);
+          } else if (pattern === 1) {
+            // Jumpable School Desk Hurdles
+            addSolidBox(-4.2, 0.55, cursorZ, 6.8, 1.1, 1.3, deskMat);
+            addSolidBox(4.2, 0.55, cursorZ, 6.8, 1.1, 1.3, deskMat);
+          } else if (pattern === 2) {
+            // Overhead Monkey Bars or Climbing Ropes Section
+            const rigType = segmentIdx % 2 === 0 ? 'MONKEY_BARS' : 'ROPES';
+            buildOverheadRig(rigType, cursorZ - 11, cursorZ);
+          } else {
+            // Moving Caution Barrier
+            const barrierMesh = new THREE.Mesh(new THREE.BoxGeometry(6.5, 1.8, 1.1), hazardMat);
+            barrierMesh.position.set(0, 0.9, cursorZ);
+            chaseGroup.add(barrierMesh);
+            levelMovingHazards.push({
+              mesh: barrierMesh,
+              baseX: 0,
+              rangeX: 5.2,
+              speed: 1.8 + levelNum * 0.14,
+              phase: segmentIdx * 1.3,
+              halfW: 3.25,
+              halfD: 0.55,
+              topY: 1.8
+            });
+          }
+
+          cursorZ -= gapStep;
+          segmentIdx++;
+        }
+      }
+
+      // ==========================================
+      // END-OF-LEVEL SAFE ZONE & TWO PHYSICAL PADS
+      // ==========================================
+      const szCenterZ = (state.levelEndZ + state.safeZoneEndZ) / 2;
+      const szFloor = new THREE.Mesh(
+        new THREE.PlaneGeometry(hallwayHalfWidth * 2, 28),
+        new THREE.MeshStandardMaterial({ color: '#065f46', roughness: 0.5 })
+      );
+      szFloor.rotation.x = -Math.PI / 2;
+      szFloor.position.set(0, 0.02, szCenterZ);
+      chaseGroup.add(szFloor);
+
+      // Emerald Laser Threshold Gate (Tung Tung Tung Sahur stops here)
+      const gateFrameMat = new THREE.MeshStandardMaterial({ color: '#10b981', emissive: '#059669', emissiveIntensity: 0.5 });
+      addSolidBox(-8.4, 3.5, state.levelEndZ, 1.2, 7, 1.2, gateFrameMat);
+      addSolidBox(8.4, 3.5, state.levelEndZ, 1.2, 7, 1.2, gateFrameMat);
+      const topArch = new THREE.Mesh(new THREE.BoxGeometry(18, 1.2, 1.2), gateFrameMat);
+      topArch.position.set(0, 6.8, state.levelEndZ);
+      chaseGroup.add(topArch);
+
+      const szBannerTex = makeSignTexture(
+        `LEVEL ${levelNum} SAFE ZONE REACHED!`,
+        'STEP ON GOLD PAD TO COLLECT COINS • OR WAIT / BLUE PAD FOR NEXT LEVEL',
+        '#064e3b',
+        '#34d399'
+      );
+      const szBanner = new THREE.Mesh(
+        new THREE.PlaneGeometry(15.5, 3.2),
+        new THREE.MeshBasicMaterial({ map: szBannerTex, side: THREE.DoubleSide })
+      );
+      szBanner.position.set(0, 5.2, state.levelEndZ - 0.8);
+      chaseGroup.add(szBanner);
+
+      // Solid End Wall behind Safe Zone
+      addSolidBox(0, 4, state.safeZoneEndZ, hallwayHalfWidth * 2 + 2, 8, 1.5, wallMat);
+
+      // 1. Gold Coin Collection Pad (Left side of Safe Zone)
+      const collectPadPos = { x: -4.2, z: state.levelEndZ - 12, r: 2.3 };
+      const goldPadMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(collectPadPos.r, collectPadPos.r + 0.2, 0.18, 24),
+        new THREE.MeshStandardMaterial({ color: '#f59e0b', emissive: '#d97706', emissiveIntensity: 0.6 })
+      );
+      goldPadMesh.position.set(collectPadPos.x, 0.09, collectPadPos.z);
+      chaseGroup.add(goldPadMesh);
+
+      // Gold Coin Pedestal (Coins disappear when collected or when Safe Zone pot is emptied!)
+      const bigCoin = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.85, 0.85, 0.22, 24),
+        new THREE.MeshStandardMaterial({ color: '#fde047', emissive: '#eab308', emissiveIntensity: 0.55, metalness: 0.75, roughness: 0.2 })
+      );
+      bigCoin.rotation.x = Math.PI / 2;
+      bigCoin.position.set(collectPadPos.x, 1.4, collectPadPos.z);
+      chaseGroup.add(bigCoin);
+      safeZonePedestalCoins.push(bigCoin);
+
+      // Floating Collectible Bonus Coins inside the Safe Zone that disappear as you step through them
+      for (let i = -1; i <= 1; i++) {
+        const orbCoin = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.45, 0.45, 0.14, 18),
+          new THREE.MeshStandardMaterial({ color: '#facc15', emissive: '#ca8a04', emissiveIntensity: 0.45, metalness: 0.7, roughness: 0.25 })
+        );
+        orbCoin.rotation.x = Math.PI / 2;
+        orbCoin.position.set(collectPadPos.x + i * 1.35, 1.15, collectPadPos.z + 2.4);
+        chaseGroup.add(orbCoin);
+        safeZonePedestalCoins.push(orbCoin);
+      }
+
+      const goldSignTex = makeSignTexture('COLLECT ALL COINS', 'RETURNS YOU TO GYM', '#78350f', '#fde047');
+      const goldSign = new THREE.Mesh(
+        new THREE.PlaneGeometry(4.6, 1.4),
+        new THREE.MeshBasicMaterial({ map: goldSignTex, side: THREE.DoubleSide })
+      );
+      goldSign.position.set(collectPadPos.x, 3.1, collectPadPos.z);
+      chaseGroup.add(goldSign);
+
+      // 2. Blue Next Level Pad (Right side of Safe Zone)
+      const nextPadPos = { x: 4.2, z: state.levelEndZ - 12, r: 2.3 };
+      const bluePadMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(nextPadPos.r, nextPadPos.r + 0.2, 0.18, 24),
+        new THREE.MeshStandardMaterial({ color: '#0284c7', emissive: '#0ea5e9', emissiveIntensity: 0.6 })
+      );
+      bluePadMesh.position.set(nextPadPos.x, 0.09, nextPadPos.z);
+      chaseGroup.add(bluePadMesh);
+
+      const nextTitle = levelNum >= TOTAL_LEVELS ? 'FINISH ESCAPE!' : `ENTER LEVEL ${levelNum + 1}`;
+      const blueSignTex = makeSignTexture(nextTitle, 'OR WAIT 6s TO AUTO-ADVANCE!', '#0c4a6e', '#38bdf8');
+      const blueSign = new THREE.Mesh(
+        new THREE.PlaneGeometry(4.6, 1.4),
+        new THREE.MeshBasicMaterial({ map: blueSignTex, side: THREE.DoubleSide })
+      );
+      blueSign.position.set(nextPadPos.x, 3.1, nextPadPos.z);
+      chaseGroup.add(blueSign);
+
+      safeZonePads = {
+        collectPad: collectPadPos,
+        nextPad: nextPadPos,
+        waitTimer: 6.0
+      };
+
+      // Add Chaser to School Hallway
+      if (!chaserMesh) chaserMesh = buildChaserCharacter();
+      chaseGroup.add(chaserMesh);
+    }
+
+    // Initialize Gym on load
+    buildGymEnvironment();
+
+    // ==========================================
+    // 8. HUD, SHOP, POPUPS & GAME FLOW HANDLERS
+    // ==========================================
+    const hudSpeed = document.getElementById('hud-speed');
+    const hudCoins = document.getElementById('hud-coins');
+    const hudZoneLabel = document.getElementById('hud-zone-label');
+    const hudLevelStatus = document.getElementById('hud-level-status');
+    const chaseHud = document.getElementById('chase-hud');
+    const chaseTungSpeed = document.getElementById('chase-tung-speed');
+    const chaseDistanceText = document.getElementById('chase-distance-text');
+    const chasePotText = document.getElementById('chase-pot-text');
+    const chaseDangerFill = document.getElementById('chase-danger-fill');
+    const chaseLevelBadge = document.getElementById('chase-level-badge');
+    const chaseGateDist = document.getElementById('chase-gate-dist');
+
+    const promptBanner = document.getElementById('prompt-banner');
+    const promptTitle = document.getElementById('prompt-title');
+    const promptSub = document.getElementById('prompt-sub');
+    const tmProgressWrap = document.getElementById('tm-progress-wrap');
+    const tmProgressFill = document.getElementById('tm-progress-fill');
+    const promptActions = document.getElementById('prompt-actions');
+    const popupLayer = document.getElementById('popup-layer');
+    const toastBox = document.getElementById('toast-box');
+    const pointerLockBanner = document.getElementById('pointer-lock-banner');
+    const btnInteract = document.getElementById('btn-interact');
+
+    let nearbyLockedTreadmill = null;
+    let trainingAccumulator = 0;
+    let stepAudioTimer = 0;
+    let climbAnimTimer = 0;
+    let climbVisualOffsetY = 0;
+    let climbVisualRoll = 0;
+
+    function showToast(msg) {
+      toastBox.textContent = msg;
+      toastBox.classList.remove('hidden');
+      clearTimeout(toastBox._hideTimeout);
+      toastBox._hideTimeout = setTimeout(() => {
+        toastBox.classList.add('hidden');
+      }, 2800);
+    }
+
+    function spawnFloatingPopup(text, colorClass = 'text-emerald-300') {
+      const el = document.createElement('div');
+      el.className = `floating-popup font-display font-extrabold text-xl sm:text-2xl ${colorClass} drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]`;
+      el.textContent = text;
+      popupLayer.appendChild(el);
+      setTimeout(() => el.remove(), 860);
+    }
+
+    function updateHUD() {
+      hudSpeed.textContent = state.speedStat.toFixed(1);
+      hudCoins.textContent = Math.floor(state.coins).toLocaleString();
+      for (const item of treadmillMeshes) {
+        const unlocked = state.ownedTreadmills.includes(item.tm.id);
+        item.lockMesh.visible = !unlocked;
+      }
+    }
+
+    function buyTreadmill(tmId) {
+      const tm = TREADMILLS.find(t => t.id === tmId);
+      if (!tm) return;
+      if (state.ownedTreadmills.includes(tmId)) {
+        showToast(`${tm.name} is already unlocked!`);
+        return;
+      }
+      if (state.coins < tm.cost) {
+        showToast(`Need ${tm.cost - Math.floor(state.coins)} more Coins for ${tm.name}!`);
+        return;
+      }
+      state.coins -= tm.cost;
+      state.ownedTreadmills.push(tmId);
+      sfx.playSpeedUp(tmId + 2);
+      spawnFloatingPopup(`Unlocked ${tm.name} (+${tm.mult}/s)!`, 'text-amber-300');
+      updateHUD();
+      renderShop();
+    }
+
+    function renderShop() {
+      const shopList = document.getElementById('shop-list');
+      shopList.innerHTML = '';
+      TREADMILLS.forEach(tm => {
+        const owned = state.ownedTreadmills.includes(tm.id);
+        const canAfford = state.coins >= tm.cost;
+        const card = document.createElement('div');
+        card.className = `p-3.5 rounded-2xl border ${owned ? 'bg-emerald-950/35 border-emerald-500/40' : 'bg-slate-800/80 border-slate-700'} flex items-center justify-between gap-3`;
+        card.innerHTML = `
+          <div>
+            <div class="font-display font-bold text-base text-white">${tm.name}</div>
+            <div class="text-xs text-slate-300 mt-0.5">${tm.desc}</div>
+          </div>
+          <div>
+            ${owned
+              ? `<span class="px-3 py-1.5 rounded-xl bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 font-bold text-xs">UNLOCKED</span>`
+              : `<button data-buy-id="${tm.id}" class="px-3.5 py-2 rounded-xl font-extrabold text-xs transition cursor-pointer ${canAfford ? 'bg-amber-500 hover:bg-amber-400 text-slate-950' : 'bg-slate-700 text-slate-400'}">
+                  Buy • ${tm.cost} 🪙
+                </button>`
+            }
+          </div>
+        `;
+        shopList.appendChild(card);
+      });
+
+      shopList.querySelectorAll('[data-buy-id]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          buyTreadmill(Number(btn.getAttribute('data-buy-id')));
+        });
+      });
+    }
+
+    function requestCanvasPointerLock() {
+      if (canvas.requestPointerLock) {
+        try {
+          canvas.requestPointerLock();
+        } catch (e) {}
+      }
+    }
+
+    function exitCanvasPointerLock() {
+      if (document.pointerLockElement && document.exitPointerLock) {
+        try {
+          document.exitPointerLock();
+        } catch (e) {}
+      }
+    }
+
+    function startSchoolLevel(levelNum) {
+      state.mode = 'CHASE';
+      state.currentLevel = levelNum;
+      buildSchoolLevel(levelNum);
+
+      gymGroup.visible = false;
+      chaseGroup.visible = true;
+      playerFlashlight.visible = true;
+      scene.background = new THREE.Color('#0f172a');
+      scene.fog = new THREE.FogExp2('#0f172a', 0.017);
+      state.pos.set(0, PLAYER_EYE_HEIGHT, 6);
+      state.vel.set(0, 0, 0);
+      state.yaw = 0;
+      state.pitch = 0;
+      state.onGround = true;
+
+      // Tung Tung Tung Sahur spawns behind the player in the hallway
+      state.chaserPos.set(0, 0, 13.5);
+      if (chaserMesh) chaserMesh.position.copy(state.chaserPos);
+
+      hudZoneLabel.textContent = `NEWLANDS INTERMEDIATE — LEVEL ${levelNum} / ${TOTAL_LEVELS}`;
+      const spec = getLevelSpecialtyType(levelNum);
+      hudLevelStatus.textContent = spec === 'MAZE'
+        ? `Specialty: Locker Labyrinth Maze • Outrun Tung Tung (${getTungSpeedForLevel(levelNum)})!`
+        : spec
+          ? `Specialty: ${spec === 'MONKEY_BARS' ? 'Monkey Bars Only' : 'Climbing Ropes Only'} (-50% Speed)`
+          : `Outrun Tung Tung (${getTungSpeedForLevel(levelNum)} Speed) to Safe Zone!`;
+      chaseHud.classList.remove('hidden');
+      promptBanner.classList.add('hidden');
+      sfx.playPortal();
+      updateHUD();
+    }
+
+    function returnToGym(bankedCoins = false) {
+      if (bankedCoins && state.runCoins > 0) {
+        const earned = Math.floor(state.runCoins);
+        state.coins += earned;
+        // Hide all Safe Zone coins immediately upon collection
+        for (const coinMesh of safeZonePedestalCoins) {
+          coinMesh.visible = false;
+        }
+        sfx.playCoin();
+        spawnFloatingPopup(`+${earned} COINS BANKED!`, 'text-amber-300');
+        showToast(`Banked +${earned} Coins! Upgrade your treadmills in the Gym!`);
+      }
+      state.runCoins = 0;
+      state.currentLevel = 1;
+      state.mode = 'GYM';
+
+      chaseGroup.visible = false;
+      gymGroup.visible = true;
+      playerFlashlight.visible = false;
+      scene.background = new THREE.Color('#1e293b');
+      scene.fog = new THREE.FogExp2('#1e293b', 0.014);
+      state.pos.set(0, PLAYER_EYE_HEIGHT, 14);
+      state.vel.set(0, 0, 0);
+      state.yaw = 0;
+      state.pitch = 0;
+      state.onGround = true;
+
+      hudZoneLabel.textContent = 'NEWLANDS INTERMEDIATE GYM';
+      hudLevelStatus.textContent = 'Hold W on Treadmills (+1/s) or Step on Hexagon';
+      chaseHud.classList.add('hidden');
+      promptBanner.classList.add('hidden');
+      fpHandsGroup.visible = false;
+      climbVisualOffsetY = 0;
+      climbVisualRoll = 0;
+      updateHUD();
+    }
+
+    function triggerTungJumpscare(reasonText) {
+      if (state.mode !== 'CHASE') return;
+      state.mode = 'JUMPSCARE';
+      state.runCoins = 0;
+      fpHandsGroup.visible = false;
+      sfx.playJumpscare();
+      document.getElementById('jumpscare-reason').textContent = reasonText;
+      const jsOverlay = document.getElementById('jumpscare-overlay');
+      jsOverlay.classList.remove('hidden');
+      setTimeout(() => {
+        jsOverlay.classList.add('hidden');
+        returnToGym(false);
+      }, 2100);
+    }
+
+    function triggerVictory() {
+      state.mode = 'VICTORY';
+      fpHandsGroup.visible = false;
+      exitCanvasPointerLock();
+      const totalWon = Math.floor(state.runCoins) + 500;
+      state.coins += totalWon;
+      state.runCoins = 0;
+      sfx.playCoin();
+      document.getElementById('victory-coins-text').textContent = `+${totalWon.toLocaleString()} Total Coins 🪙`;
+      document.getElementById('victory-overlay').classList.remove('hidden');
+      updateHUD();
+    }
+
+    // ==========================================
+    // 9. INPUT LISTENERS (POINTER LOCK, WASD, E, SPACE)
+    // ==========================================
+    window.addEventListener('keydown', (e) => {
+      state.keys[e.code] = true;
+
+      if (e.code === 'Space') {
+        if ((state.mode === 'GYM' || state.mode === 'CHASE') && (state.onGround || state.coyoteTimer > 0)) {
+          state.vel.y = 8.4;
+          state.onGround = false;
+          state.coyoteTimer = 0;
+          sfx.playJump();
+        }
+      }
+
+      if (e.code === 'KeyE' && state.mode === 'GYM' && nearbyLockedTreadmill) {
+        buyTreadmill(nearbyLockedTreadmill.id);
+      }
+
+      if (e.code === 'KeyT' && state.started && state.mode === 'GYM') {
+        const shopModal = document.getElementById('shop-modal');
+        if (shopModal.classList.contains('hidden')) {
+          renderShop();
+          shopModal.classList.remove('hidden');
+          exitCanvasPointerLock();
+        } else {
+          shopModal.classList.add('hidden');
+          requestCanvasPointerLock();
+        }
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      state.keys[e.code] = false;
+    });
+
+    document.addEventListener('mousemove', (e) => {
+      if (!state.started) return;
+      if (document.pointerLockElement === canvas) {
+        state.yaw -= e.movementX * 0.0022;
+        state.pitch -= e.movementY * 0.0022;
+        state.pitch = Math.max(-Math.PI / 2.4, Math.min(Math.PI / 2.4, state.pitch));
+      } else if (state.isDragging) {
+        const dx = e.clientX - state.lastMouseX;
+        const dy = e.clientY - state.lastMouseY;
+        state.lastMouseX = e.clientX;
+        state.lastMouseY = e.clientY;
+        state.yaw -= dx * 0.004;
+        state.pitch -= dy * 0.004;
+        state.pitch = Math.max(-Math.PI / 2.4, Math.min(Math.PI / 2.4, state.pitch));
+      }
+    });
+
+    canvas.addEventListener('mousedown', (e) => {
+      if (!state.started) return;
+      sfx.init();
+      if (document.pointerLockElement !== canvas) {
+        requestCanvasPointerLock();
+      }
+      state.isDragging = true;
+      state.lastMouseX = e.clientX;
+      state.lastMouseY = e.clientY;
+    });
+
+    window.addEventListener('mouseup', () => {
+      state.isDragging = false;
+    });
+
+    document.addEventListener('pointerlockchange', () => {
+      const locked = document.pointerLockElement === canvas;
+      if (state.started && !locked && (state.mode === 'GYM' || state.mode === 'CHASE')) {
+        pointerLockBanner.classList.remove('hidden');
+      } else {
+        pointerLockBanner.classList.add('hidden');
+      }
+    });
+
+    pointerLockBanner.addEventListener('click', () => {
+      requestCanvasPointerLock();
+    });
+
+    // Touch look & button bindings
+    let touchLookId = null;
+    let lastTouchX = 0;
+    let lastTouchY = 0;
+
+    canvas.addEventListener('touchstart', (e) => {
+      if (!state.started) return;
+      sfx.init();
+      const t = e.changedTouches[0];
+      touchLookId = t.identifier;
+      lastTouchX = t.clientX;
+      lastTouchY = t.clientY;
+    }, { passive: true });
+
+    canvas.addEventListener('touchmove', (e) => {
+      for (const t of e.changedTouches) {
+        if (t.identifier === touchLookId) {
+          const dx = t.clientX - lastTouchX;
+          const dy = t.clientY - lastTouchY;
+          lastTouchX = t.clientX;
+          lastTouchY = t.clientY;
+          state.yaw -= dx * 0.0055;
+          state.pitch -= dy * 0.0055;
+          state.pitch = Math.max(-Math.PI / 2.4, Math.min(Math.PI / 2.4, state.pitch));
+        }
+      }
+    }, { passive: true });
+
+    function bindTouchKey(btnId, keyCode) {
+      const el = document.getElementById(btnId);
+      if (!el) return;
+      el.addEventListener('touchstart', (e) => { e.preventDefault(); state.keys[keyCode] = true; });
+      el.addEventListener('touchend', (e) => { e.preventDefault(); state.keys[keyCode] = false; });
+      el.addEventListener('mousedown', () => { state.keys[keyCode] = true; });
+      el.addEventListener('mouseup', () => { state.keys[keyCode] = false; });
+    }
+
+    bindTouchKey('touch-up', 'KeyW');
+    bindTouchKey('touch-down', 'KeyS');
+    bindTouchKey('touch-left', 'KeyA');
+    bindTouchKey('touch-right', 'KeyD');
+
+    document.getElementById('btn-jump').addEventListener('click', () => {
+      if (state.onGround || state.coyoteTimer > 0) {
+        state.vel.y = 8.4;
+        state.onGround = false;
+        sfx.playJump();
+      }
+    });
+
+    btnInteract.addEventListener('click', () => {
+      if (nearbyLockedTreadmill) buyTreadmill(nearbyLockedTreadmill.id);
+    });
+
+    // UI Modal Buttons
+    document.getElementById('btn-start-game').addEventListener('click', () => {
+      sfx.init();
+      state.started = true;
+      document.getElementById('start-modal').classList.add('hidden');
+      requestCanvasPointerLock();
+      updateHUD();
+    });
+
+    document.getElementById('btn-open-shop').addEventListener('click', () => {
+      renderShop();
+      document.getElementById('shop-modal').classList.remove('hidden');
+      exitCanvasPointerLock();
+    });
+
+    document.getElementById('btn-close-shop').addEventListener('click', () => {
+      document.getElementById('shop-modal').classList.add('hidden');
+      if (state.started) requestCanvasPointerLock();
+    });
+
+    document.getElementById('btn-toggle-sound').addEventListener('click', (e) => {
+      sfx.enabled = !sfx.enabled;
+      e.currentTarget.textContent = sfx.enabled ? '🔊' : '🔇';
+    });
+
+    document.getElementById('btn-victory-continue').addEventListener('click', () => {
+      document.getElementById('victory-overlay').classList.add('hidden');
+      returnToGym(false);
+      requestCanvasPointerLock();
+    });
+
+    // ==========================================
+    // 10. SIMULATION UPDATE LOOPS (GYM & CHASE)
+    // ==========================================
+    function updateGym(dt) {
+      // Animate Newlands Intermediate Hexagon Portal
+      if (portalHexMesh && portalRingMesh) {
+        portalHexMesh.rotation.y += dt * 0.9;
+        portalRingMesh.rotation.z -= dt * 1.2;
+      }
+
+      // Scroll all Gym Treadmill Belts
+      for (const item of treadmillMeshes) {
+        item.beltTex.offset.y -= dt * (0.6 + item.tm.id * 0.35);
+      }
+
+      const forward = new THREE.Vector3(-Math.sin(state.yaw), 0, -Math.cos(state.yaw));
+      const right = new THREE.Vector3(Math.cos(state.yaw), 0, -Math.sin(state.yaw));
+
+      const moveDir = new THREE.Vector3();
+      if (state.keys['KeyW'] || state.keys['ArrowUp']) moveDir.add(forward);
+      if (state.keys['KeyS'] || state.keys['ArrowDown']) moveDir.sub(forward);
+      if (state.keys['KeyA'] || state.keys['ArrowLeft']) moveDir.sub(right);
+      if (state.keys['KeyD'] || state.keys['ArrowRight']) moveDir.add(right);
+
+      const gymVelocity = getPlayerMoveVelocity(state.speedStat);
+      const footY = state.pos.y - PLAYER_EYE_HEIGHT;
+
+      // Check if standing on an unlocked treadmill & manually running forward
+      let standingTreadmill = null;
+      nearbyLockedTreadmill = null;
+
+      for (const item of treadmillMeshes) {
+        const dx = Math.abs(state.pos.x - item.x);
+        const dz = Math.abs(state.pos.z - item.z);
+        const owned = state.ownedTreadmills.includes(item.tm.id);
+
+        if (owned && dx < 1.35 && dz < 2.25) {
+          standingTreadmill = item.tm;
+        } else if (!owned && Math.hypot(state.pos.x - item.x, state.pos.z - item.z) < 4.2) {
+          nearbyLockedTreadmill = item.tm;
+        }
+      }
+
+      const isPushingForward = Boolean(state.keys['KeyW'] || state.keys['ArrowUp']);
+
+      if (standingTreadmill && isPushingForward) {
+        // Hold player on the treadmill belt while manually running against it
+        state.pos.x = THREE.MathUtils.lerp(state.pos.x, treadmillMeshes[standingTreadmill.id].x, dt * 8);
+        state.pos.z = THREE.MathUtils.lerp(state.pos.z, treadmillMeshes[standingTreadmill.id].z, dt * 8);
+        state.bobTimer += dt * (11 + standingTreadmill.id * 2);
+
+        const gainPerSec = standingTreadmill.mult;
+        state.speedStat += gainPerSec * dt;
+        trainingAccumulator += gainPerSec * dt;
+
+        if (trainingAccumulator >= gainPerSec) {
+          trainingAccumulator -= gainPerSec;
+          sfx.playSpeedUp(standingTreadmill.id + 1);
+          spawnFloatingPopup(`+${gainPerSec} Speed!`, 'text-emerald-300');
+        }
+        updateHUD();
+
+        promptBanner.classList.remove('hidden');
+        promptTitle.textContent = `${standingTreadmill.name} (+${standingTreadmill.mult} Speed/sec)`;
+        promptSub.textContent = 'Keep holding W to build speed!';
+        tmProgressWrap.classList.remove('hidden');
+        tmProgressFill.style.width = `${Math.min(100, (trainingAccumulator / gainPerSec) * 100)}%`;
+        promptActions.innerHTML = '';
+        btnInteract.classList.add('hidden');
+      } else {
+        if (moveDir.lengthSq() > 0) {
+          moveDir.normalize().multiplyScalar(gymVelocity * dt);
+          moveWithSolidCollisions(state.pos, moveDir.x, moveDir.z, gymColliders, footY);
+          if (state.onGround) {
+            state.bobTimer += dt * 12;
+            stepAudioTimer += dt;
+            if (stepAudioTimer > 0.28) {
+              stepAudioTimer = 0;
+              sfx.playStep(1.0);
+            }
+          }
+        }
+
+        if (standingTreadmill) {
+          promptBanner.classList.remove('hidden');
+          promptTitle.textContent = `${standingTreadmill.name} (+${standingTreadmill.mult} Speed/sec)`;
+          promptSub.textContent = 'Hold W / Up Arrow to manually run on the belt!';
+          tmProgressWrap.classList.add('hidden');
+          promptActions.innerHTML = '';
+          btnInteract.classList.add('hidden');
+        } else if (nearbyLockedTreadmill) {
+          promptBanner.classList.remove('hidden');
+          promptTitle.textContent = `${nearbyLockedTreadmill.name} (+${nearbyLockedTreadmill.mult} Speed/sec)`;
+          promptSub.textContent = `Cost: ${nearbyLockedTreadmill.cost} Coins • Press [E] to Buy!`;
+          tmProgressWrap.classList.add('hidden');
+          promptActions.innerHTML = `<button onclick="buyTreadmill(${nearbyLockedTreadmill.id})" class="px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs cursor-pointer">Press [E] Buy (${nearbyLockedTreadmill.cost} 🪙)</button>`;
+          btnInteract.classList.remove('hidden');
+          btnInteract.classList.add('flex');
+        } else {
+          promptBanner.classList.add('hidden');
+          btnInteract.classList.add('hidden');
+        }
+      }
+
+      // Check if player steps onto the Newlands Intermediate Hexagon Portal -> Enters Level 1!
+      const distToPortal = Math.hypot(state.pos.x - PORTAL_POS.x, state.pos.z - PORTAL_POS.z);
+      if (distToPortal <= 3.1) {
+        state.runCoins = 0;
+        startSchoolLevel(1);
+      }
+    }
+
+    function updateChase(dt) {
+      const currentTungSpeedUnits = getTungSpeedForLevel(state.currentLevel);
+      const effectiveChaserSpeed = getTungMoveVelocity(currentTungSpeedUnits);
+
+      // Check if player is traversing Monkey Bars or Climbing Ropes (-50% Climb Speed)
+      let activeSlowType = null;
+      for (const sz of levelSlowZones) {
+        if (
+          state.pos.x >= sz.minX &&
+          state.pos.x <= sz.maxX &&
+          state.pos.z >= sz.minZ &&
+          state.pos.z <= sz.maxZ
+        ) {
+          activeSlowType = sz.type;
+          break;
+        }
+      }
+
+      const climbMultiplier = activeSlowType ? 0.5 : 1.0;
+      const effectivePlayerVelocity = getPlayerMoveVelocity(state.speedStat) * climbMultiplier;
+
+      const forward = new THREE.Vector3(-Math.sin(state.yaw), 0, -Math.cos(state.yaw));
+      const right = new THREE.Vector3(Math.cos(state.yaw), 0, -Math.sin(state.yaw));
+
+      const moveDir = new THREE.Vector3();
+      if (state.keys['KeyW'] || state.keys['ArrowUp']) moveDir.add(forward);
+      if (state.keys['KeyS'] || state.keys['ArrowDown']) moveDir.sub(forward);
+      if (state.keys['KeyA'] || state.keys['ArrowLeft']) moveDir.sub(right);
+      if (state.keys['KeyD'] || state.keys['ArrowRight']) moveDir.add(right);
+
+      const isMoving = moveDir.lengthSq() > 0;
+      const footY = state.pos.y - PLAYER_EYE_HEIGHT;
+
+      if (isMoving) {
+        moveDir.normalize().multiplyScalar(effectivePlayerVelocity * dt);
+        moveWithSolidCollisions(state.pos, moveDir.x, moveDir.z, levelColliders, footY);
+        if (state.onGround && !activeSlowType) {
+          state.bobTimer += dt * 13;
+          stepAudioTimer += dt;
+          if (stepAudioTimer > 0.26) {
+            stepAudioTimer = 0;
+            sfx.playStep(1.08);
+          }
+        }
+      }
+
+      // First-Person Climbing Animation on Monkey Bars & Climbing Ropes
+      if (activeSlowType) {
+        fpHandsGroup.visible = true;
+        if (isMoving) {
+          climbAnimTimer += dt * 7.5;
+          stepAudioTimer += dt;
+          if (stepAudioTimer > 0.34) {
+            stepAudioTimer = 0;
+            sfx.playStep(activeSlowType === 'MONKEY_BARS' ? 1.35 : 0.85);
+          }
+        }
+
+        if (activeSlowType === 'MONKEY_BARS') {
+          // Elevated grip height & hand-over-hand overhead bar swing
+          climbVisualOffsetY = THREE.MathUtils.lerp(climbVisualOffsetY, 0.85 + Math.abs(Math.sin(climbAnimTimer)) * 0.14, dt * 10);
+          climbVisualRoll = THREE.MathUtils.lerp(climbVisualRoll, Math.sin(climbAnimTimer) * 0.06, dt * 10);
+
+          const leftSwing = Math.sin(climbAnimTimer);
+          const rightSwing = Math.sin(climbAnimTimer + Math.PI);
+          fpLeftArm.position.set(-0.34, 0.18 + Math.max(0, leftSwing) * 0.12, -0.35 - Math.max(0, leftSwing) * 0.28);
+          fpLeftArm.rotation.x = 0.52 + leftSwing * 0.25;
+          fpRightArm.position.set(0.34, 0.18 + Math.max(0, rightSwing) * 0.12, -0.35 - Math.max(0, rightSwing) * 0.28);
+          fpRightArm.rotation.x = 0.52 + rightSwing * 0.25;
+        } else {
+          // Vertical hand-over-hand rope climbing pull animation
+          climbVisualOffsetY = THREE.MathUtils.lerp(climbVisualOffsetY, 0.45 + Math.abs(Math.sin(climbAnimTimer * 1.1)) * 0.24, dt * 10);
+          climbVisualRoll = THREE.MathUtils.lerp(climbVisualRoll, Math.cos(climbAnimTimer) * 0.045, dt * 10);
+
+          const leftPull = Math.sin(climbAnimTimer * 1.15);
+          const rightPull = Math.sin(climbAnimTimer * 1.15 + Math.PI);
+          fpLeftArm.position.set(-0.14, 0.05 + leftPull * 0.24, -0.42);
+          fpLeftArm.rotation.x = 0.35 + leftPull * 0.32;
+          fpRightArm.position.set(0.14, 0.05 + rightPull * 0.24, -0.42);
+          fpRightArm.rotation.x = 0.35 + rightPull * 0.32;
+        }
+
+        promptBanner.classList.remove('hidden');
+        promptTitle.textContent = activeSlowType === 'MONKEY_BARS' ? '🐒 Climbing Monkey Bars (-50% Speed)' : '🪢 Climbing Ropes (-50% Speed)';
+        promptSub.textContent = 'Hold W to keep swinging hand-over-hand!';
+        tmProgressWrap.classList.add('hidden');
+        promptActions.innerHTML = '';
+      } else {
+        fpHandsGroup.visible = false;
+        climbVisualOffsetY = THREE.MathUtils.lerp(climbVisualOffsetY, 0, dt * 10);
+        climbVisualRoll = THREE.MathUtils.lerp(climbVisualRoll, 0, dt * 10);
+        promptBanner.classList.add('hidden');
+      }
+
+      // Animate Moving Caution Barriers
+      const nowSec = performance.now() * 0.001;
+      for (const haz of levelMovingHazards) {
+        haz.mesh.position.x = haz.baseX + Math.sin(nowSec * haz.speed + haz.phase) * haz.rangeX;
+        if (
+          footY < haz.topY - 0.15 &&
+          Math.abs(state.pos.x - haz.mesh.position.x) < haz.halfW + PLAYER_RADIUS * 0.8 &&
+          Math.abs(state.pos.z - haz.mesh.position.z) < haz.halfD + PLAYER_RADIUS * 0.8
+        ) {
+          // Push player back slightly on barrier bump
+          state.pos.z += 0.35;
+        }
+      }
+
+      // Rotate & collect Safe Zone Coins (Coins disappear upon pickup or pot collection!)
+      for (const c of safeZonePedestalCoins) {
+        if (!c.visible) continue;
+        c.rotation.y += dt * 2.6;
+        const distCoin = Math.hypot(state.pos.x - c.position.x, state.pos.z - c.position.z);
+        if (distCoin < 1.35) {
+          c.visible = false;
+          const bonusCoin = Math.max(5, state.currentLevel * 5);
+          state.runCoins += bonusCoin;
+          sfx.playCoin();
+          spawnFloatingPopup(`+${bonusCoin} Safe Zone Coin!`, 'text-amber-300');
+        }
+      }
+
+      const inSafeZone = state.pos.z <= state.levelEndZ;
+
+      if (!inSafeZone) {
+        // Tung Tung Tung Sahur pursues player down the hallway and collides with maze walls!
+        const toPlayerX = state.pos.x - state.chaserPos.x;
+        const toPlayerZ = state.pos.z - state.chaserPos.z;
+        const dist = Math.hypot(toPlayerX, toPlayerZ);
+
+        if (dist > 0.01) {
+          const prevX = state.chaserPos.x;
+          const prevZ = state.chaserPos.z;
+          const stepX = (toPlayerX / dist) * effectiveChaserSpeed * dt;
+          const stepZ = (toPlayerZ / dist) * effectiveChaserSpeed * dt;
+          moveWithSolidCollisions(state.chaserPos, stepX, stepZ, levelColliders, 0);
+
+          // If Tung Tung is blocked by a locker maze wall, steer him laterally toward the open gap
+          const actualMoved = Math.hypot(state.chaserPos.x - prevX, state.chaserPos.z - prevZ);
+          if (actualMoved < effectiveChaserSpeed * dt * 0.35) {
+            const steerDir = state.pos.x >= state.chaserPos.x ? 1 : -1;
+            moveWithSolidCollisions(state.chaserPos, steerDir * effectiveChaserSpeed * 0.85 * dt, 0, levelColliders, 0);
+          }
+        }
+
+        if (chaserMesh) {
+          chaserMesh.position.copy(state.chaserPos);
+          chaserMesh.lookAt(state.pos.x, 0, state.pos.z);
+          const stride = Math.sin(nowSec * 14);
+          if (chaserLeftLeg) chaserLeftLeg.rotation.x = stride * 0.65;
+          if (chaserRightLeg) chaserRightLeg.rotation.x = -stride * 0.65;
+          if (chaserLeftArm) chaserLeftArm.rotation.x = Math.PI / 3 + stride * 0.45;
+          if (chaserRightArm) chaserRightArm.rotation.x = Math.PI / 3 - stride * 0.45;
+        }
+
+        // Rhythmic wooden drumbeat audio as Tung Tung gets closer
+        state.tungBeatTimer += dt;
+        const beatInterval = Math.max(0.24, Math.min(0.85, dist / 35));
+        if (state.tungBeatTimer >= beatInterval) {
+          state.tungBeatTimer = 0;
+          sfx.playTungBeat(Math.max(0, 1 - dist / 45));
+        }
+
+        // Caught by Tung Tung Tung Sahur -> Non-violent comical jumpscare!
+        if (dist < 1.55) {
+          triggerTungJumpscare(`Tung Tung (${currentTungSpeedUnits} Speed) caught you on Level ${state.currentLevel}!`);
+          return;
+        }
+
+        // Update Top Chase HUD
+        const potentialPot = Math.floor(state.runCoins) + getLevelSafeZoneReward(state.currentLevel);
+        chaseTungSpeed.textContent = `Tung Tung Speed: ${currentTungSpeedUnits}`;
+        chaseDistanceText.textContent = `Gap: ${dist.toFixed(1)}m`;
+        chasePotText.textContent = `Safe Zone Pot: ${potentialPot} 🪙`;
+        chaseLevelBadge.textContent = `Level ${state.currentLevel} / ${TOTAL_LEVELS}`;
+        chaseGateDist.textContent = `Safe Zone Gate: ${Math.max(0, Math.round(state.pos.z - state.levelEndZ))}m`;
+        const dangerPct = Math.max(8, Math.min(100, (1 - dist / 40) * 100));
+        chaseDangerFill.style.width = `${dangerPct}%`;
+      } else {
+        // Player is inside the Safe Zone! Tung Tung stops outside the laser gate.
+        if (chaserMesh && state.chaserPos.z < state.levelEndZ + 1.8) {
+          state.chaserPos.z = state.levelEndZ + 1.8;
+          chaserMesh.position.copy(state.chaserPos);
+        }
+
+        if (safeZonePads) {
+          if (!safeZonePads.rewardAdded) {
+            safeZonePads.rewardAdded = true;
+            const bonus = getLevelSafeZoneReward(state.currentLevel);
+            state.runCoins += bonus;
+            sfx.playCoin();
+            spawnFloatingPopup(`+${bonus} Pot! Step on Gold Pad to Collect!`, 'text-amber-300');
+          }
+
+          safeZonePads.waitTimer -= dt;
+          const totalPot = Math.floor(state.runCoins);
+          chaseTungSpeed.textContent = 'SAFE ZONE REACHED!';
+          chaseDistanceText.textContent = `Auto-Next Level in ${Math.max(0, safeZonePads.waitTimer).toFixed(1)}s`;
+          chasePotText.textContent = `Uncollected Pot: ${totalPot} 🪙`;
+          chaseDangerFill.style.width = '0%';
+
+          // Check Gold Pad (Collect All Coins & Return to Gym)
+          const distGold = Math.hypot(state.pos.x - safeZonePads.collectPad.x, state.pos.z - safeZonePads.collectPad.z);
+          if (distGold <= safeZonePads.collectPad.r) {
+            returnToGym(true);
+            return;
+          }
+
+          // Check Blue Pad OR Wait Timer -> Advance to Next Level without collecting
+          const distBlue = Math.hypot(state.pos.x - safeZonePads.nextPad.x, state.pos.z - safeZonePads.nextPad.z);
+          if (distBlue <= safeZonePads.nextPad.r || safeZonePads.waitTimer <= 0) {
+            if (state.currentLevel >= TOTAL_LEVELS) {
+              triggerVictory();
+            } else {
+              startSchoolLevel(state.currentLevel + 1);
+            }
+            return;
+          }
+        }
+      }
+    }
+
+    function applyPhysicsAndCamera(dt) {
+      const colliders = state.mode === 'GYM' ? gymColliders : levelColliders;
+      const footY = state.pos.y - PLAYER_EYE_HEIGHT;
+      const groundHeight = getGroundHeightAt(state.pos, colliders, footY);
+
+      if (!state.onGround) {
+        state.vel.y -= 21.0 * dt;
+        state.pos.y += state.vel.y * dt;
+        state.coyoteTimer = Math.max(0, state.coyoteTimer - dt);
+      }
+
+      const newFootY = state.pos.y - PLAYER_EYE_HEIGHT;
+      if (newFootY <= groundHeight && state.vel.y <= 0) {
+        state.pos.y = groundHeight + PLAYER_EYE_HEIGHT;
+        state.vel.y = 0;
+        state.onGround = true;
+        state.coyoteTimer = 0.12;
+      } else if (newFootY > groundHeight + 0.08) {
+        state.onGround = false;
+      }
+
+      const bobOffset = state.onGround && climbVisualOffsetY < 0.05 ? Math.sin(state.bobTimer) * 0.045 : 0;
+      camera.position.set(state.pos.x, state.pos.y + bobOffset + climbVisualOffsetY, state.pos.z);
+      camera.rotation.y = state.yaw;
+      camera.rotation.x = state.pitch;
+      camera.rotation.z = climbVisualRoll;
+    }
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    let lastFrameTime = performance.now();
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameTime) / 1000));
+      lastFrameTime = now;
+
+      if (state.started) {
+        if (state.mode === 'GYM') {
+          updateGym(dt);
+          applyPhysicsAndCamera(dt);
+        } else if (state.mode === 'CHASE') {
+          updateChase(dt);
+          applyPhysicsAndCamera(dt);
+        }
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    window.onload = function () {
+      updateHUD();
+      requestAnimationFrame(animate);
+    };
+  </script>
+</body>
+</html>
